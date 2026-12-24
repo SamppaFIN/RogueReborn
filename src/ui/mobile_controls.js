@@ -176,7 +176,7 @@ function initMobileControls() {
             if (e.changedTouches.length === 1 && e.touches.length === 0) {
                 const now = Date.now();
                 if (now - lastTapTime < 300 && typeof window.setZoom === 'function') {
-                    window.setZoom(1.0);
+                    window.resetZoom();
                 }
                 lastTapTime = now;
             }

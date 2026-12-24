@@ -16,9 +16,14 @@ A fully-featured, turn-based HTML5 roguelike game built from the ground up, feat
 - **Hazards & Secrets**: Steer clear of dart/poison traps and lava fields. Find secret walls to uncover hidden caches of items (`Z` key to search).
 - **The Endless Abyss**: After floor 10, the dungeon goes on without end, and every floor makes its monsters stronger. Named bosses wait on floors 11, 13, 16 and 18, and The Nameless One on floor 20.
 
+**Graphics**
+- **Pixel art drawn by code**: Every monster, item, building and map tile has its own picture, painted by the scripts in `src/ui/sprites/`. There are no image files. Your hero wears the armor, helmet, shield and weapon you have equipped.
+- **Changing scenery**: The dungeon turns from stone to crypt, deep rock and Abyss on the way down, and the town has lit windows at night. A gold outline marks an elite monster, an orange one a named monster.
+- **ASCII mode**: Prefer letters? `Ctrl+G` switches between the two.
+
 **Classes & Mechanics**
 - **Three Unique Classes**: Play as the **Warrior** (Combat Surge perks), **Mage** (Spell Mastery scaling), or **Rogue** (Sneak attacks & backstabbing unseen foes).
-- **Combat Statuses**: Deal with Status Effects like Poison, Blindness, Paralysis, Confusion, and Fear. Look out for the fully responsive status HUD and colored HP bars under enemies.
+- **Combat Statuses**: Deal with Status Effects like Poison, Blindness, Paralysis, Confusion, and Fear. Look out for the fully responsive status HUD and colored HP bars above wounded enemies.
 
 **Vast Arsenal**
 - **Extended Weaponry**: Utilize Halberds and Spears for two-tile reach attacks (`T`), or equip Shields in your dedicated OFFHAND slot.
@@ -55,6 +60,8 @@ A fully-featured, turn-based HTML5 roguelike game built from the ground up, feat
 | **Quest Journal** | `J` |
 | **Skill Tree** | `K` |
 | **Save/Load** | `F5` / `F9` |
+| **Zoom** | `+` / `-`, or pinch. `0` or a double tap goes back to the automatic size |
+| **Graphics** | `Ctrl+G` switches between tiles and ASCII |
 
 ## 🚀 Running the Game Locally
 

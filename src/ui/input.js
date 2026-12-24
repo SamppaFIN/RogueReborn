@@ -83,13 +83,7 @@ if (!window.inputHandlersInitialized) {
         const x = (e.clientX - rect.left) * scaleX;
         const y = (e.clientY - rect.top) * scaleY;
 
-        const cx = Math.floor(canvas.width / 2);
-        const cy = Math.floor(canvas.height / 2);
-        const offsetX = cx - cameraX;
-        const offsetY = cy - cameraY;
-
-        let tx = Math.floor((x - offsetX) / TILE_SIZE);
-        let ty = Math.floor((y - offsetY) / TILE_SIZE);
+        let { x: tx, y: ty } = tileAtCanvas(x, y);
 
         tx = Math.max(0, Math.min(MAP_WIDTH - 1, tx));
         ty = Math.max(0, Math.min(MAP_HEIGHT - 1, ty));
@@ -110,13 +104,7 @@ if (!window.inputHandlersInitialized) {
     const x = (e.clientX - rect.left) * scaleX;
     const y = (e.clientY - rect.top) * scaleY;
 
-    const cx = Math.floor(canvas.width / 2);
-    const cy = Math.floor(canvas.height / 2);
-    const offsetX = Math.floor(cx - cameraX);
-    const offsetY = Math.floor(cy - cameraY);
-
-    const tx = Math.floor((x - offsetX) / TILE_SIZE);
-    const ty = Math.floor((y - offsetY) / TILE_SIZE);
+    const { x: tx, y: ty } = tileAtCanvas(x, y);
 
     if (tx >= 0 && tx < MAP_WIDTH && ty >= 0 && ty < MAP_HEIGHT) {
         hoverX = tx; hoverY = ty;
@@ -138,13 +126,7 @@ if (!window.inputHandlersInitialized) {
     const x = (e.clientX - rect.left) * scaleX;
     const y = (e.clientY - rect.top) * scaleY;
 
-    const cx = Math.floor(canvas.width / 2);
-    const cy = Math.floor(canvas.height / 2);
-    const offsetX = cx - cameraX;
-    const offsetY = cy - cameraY;
-
-    const tx = Math.floor((x - offsetX) / TILE_SIZE);
-    const ty = Math.floor((y - offsetY) / TILE_SIZE);
+    const { x: tx, y: ty } = tileAtCanvas(x, y);
 
     if (tx >= 0 && tx < MAP_WIDTH && ty >= 0 && ty < MAP_HEIGHT) {
         if (e.button === 2) { // Right click inspect
@@ -248,21 +230,21 @@ if (!window.inputHandlersInitialized) {
     // Zoom shortcuts (+ / -)
     if (e.key === '=' || e.key === '+') {
         if (typeof window.setZoom === 'function') {
-            window.setZoom((window.zoomTarget || 1.0) + 0.2);
+            window.setZoom((window.zoomTarget || 1.0) + 0.25);
             e.preventDefault();
         }
         return;
     }
     if (e.key === '-') {
         if (typeof window.setZoom === 'function') {
-            window.setZoom((window.zoomTarget || 1.0) - 0.2);
+            window.setZoom((window.zoomTarget || 1.0) - 0.25);
             e.preventDefault();
         }
         return;
     }
     if (e.key === '0') {
         if (typeof window.setZoom === 'function') {
-            window.setZoom(1.0);
+            window.resetZoom();
             e.preventDefault();
         }
         return;
@@ -459,6 +441,8 @@ if (!window.inputHandlersInitialized) {
         menuKeys.clear();
     });
     window.addEventListener('resize', resizeCanvas);
+    // The room for the map also changes when the sidebar is hidden or shown
+    if (window.ResizeObserver) new ResizeObserver(() => requestAnimationFrame(resizeCanvas)).observe(document.getElementById('canvas-wrapper'));
 
     window.inputHandlersInitialized = true;
 }

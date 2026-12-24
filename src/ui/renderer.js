@@ -222,102 +222,7 @@ function resizeCanvas() {
 
 // --- Main Render ---
 
-// Phase XI: Tile drawing helpers
-const TILE_PAD = 1; // padding inside each tile cell
-
-function drawTileRect(ox, oy, color, w, h) {
-    ctx.fillStyle = color;
-    ctx.fillRect(ox + TILE_PAD, oy + TILE_PAD, w - TILE_PAD * 2, h - TILE_PAD * 2);
-}
-
-function drawTileWall(ox, oy, color, w, h) {
-    drawTileRect(ox, oy, color, w, h);
-    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-    ctx.lineWidth = 0.5;
-    ctx.strokeRect(ox + TILE_PAD, oy + TILE_PAD, w - TILE_PAD * 2, h - TILE_PAD * 2);
-}
-
-function drawTileChar(ox, oy, char, color, w, h) {
-    // Monster: colored circle avatar on dark bg — bigger char for readability
-    ctx.fillStyle = '#0b0c10';
-    ctx.fillRect(ox + TILE_PAD, oy + TILE_PAD, w - TILE_PAD * 2, h - TILE_PAD * 2);
-    const cx = ox + w / 2, cy = oy + h / 2, r = (w - TILE_PAD * 2) / 2.2;
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    // Monster char with dark outline — readable on any background color
-    ctx.font = `bold ${TILE_SIZE * 0.7}px "Fira Code", monospace`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-    ctx.strokeText(char, cx, cy - 1);
-    ctx.fillStyle = '#fff';
-    ctx.fillText(char, cx, cy - 1);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.lineWidth = 1;
-}
-
-function drawTilePlayer(ox, oy, color, w, h) {
-    // Player: bright circle on dark bg
-    ctx.fillStyle = '#000';
-    ctx.fillRect(ox + TILE_PAD, oy + TILE_PAD, w - TILE_PAD * 2, h - TILE_PAD * 2);
-    const cx = ox + w / 2, cy = oy + h / 2, r = (w - TILE_PAD * 2) / 2.3;
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.font = `bold ${TILE_SIZE * 0.5}px "Fira Code", monospace`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('@', cx, cy);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-}
-
-function drawTileItem(ox, oy, char, color, w, h) {
-    ctx.fillStyle = color;
-    const s = (w - TILE_PAD * 2) * 0.35;
-    ctx.fillRect(ox + w / 2 - s / 2, oy + h / 2 - s / 2, s, s);
-    ctx.fillStyle = '#fff';
-    ctx.font = `${TILE_SIZE * 0.4}px "Fira Code", monospace`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(char, ox + w / 2, oy + h / 2);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-}
-
-function drawTileStairs(ox, oy, color, w, h) {
-    ctx.fillStyle = '#000';
-    ctx.fillRect(ox + TILE_PAD, oy + TILE_PAD, w - TILE_PAD * 2, h - TILE_PAD * 2);
-    // Stairs: chevron-like pattern
-    ctx.fillStyle = color;
-    ctx.font = `bold ${TILE_SIZE * 0.7}px "Fira Code", monospace`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('>', ox + w / 2, oy + h / 2);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-}
-
-function drawTileBuilding(ox, oy, char, color, w, h) {
-    // Building: warm glow rectangle
-    drawTileRect(ox, oy, '#2a1a0a', w, h);
-    ctx.fillStyle = color;
-    ctx.font = `bold ${TILE_SIZE * 0.7}px "Fira Code", monospace`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(char, ox + w / 2, oy + h / 2);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-}
+const TILE_PAD = 1; // room around the block of a large monster in ASCII mode
 
 function isTileMode() { return window.renderMode === 'tiles'; }
 
@@ -325,10 +230,64 @@ function isTileMode() { return window.renderMode === 'tiles'; }
 window.zoomScale = 1.0;
 window.zoomTarget = 1.0;
 const ZOOM_MIN = 0.5;
-const ZOOM_MAX = 2.0;
+const ZOOM_MAX = 3.0;
+let zoomChosen = false; // false: the zoom follows the size of the window
+
+/** Large windows show larger tiles: about 16 of them across in the dungeon, where the light reaches 8 */
+function automaticZoom() {
+    if (!isTileMode()) return 1;
+    const across = currentFloor === 0 ? 22 : 16;
+    return Math.max(1, Math.min(ZOOM_MAX, Math.floor(Math.min(canvas.width, canvas.height) / (across * TILE_SIZE) * 2) / 2));
+}
+
+window.resetZoom = function() { zoomChosen = false; };
 
 function setZoom(scale) {
+    zoomChosen = true;
     window.zoomTarget = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, scale));
+}
+
+/**
+ * Where the map is on the canvas: tile x, y is drawn at `offsetX + x * TILE_SIZE`, then scaled by
+ * `zoom` around `cx, cy`. Pictures stay sharp because every tile starts and ends on a whole pixel.
+ */
+function getView() {
+    const cx = Math.floor(canvas.width / 2), cy = Math.floor(canvas.height / 2);
+    const zoom = isTileMode() ? Math.round(TILE_SIZE * window.zoomScale) / TILE_SIZE : window.zoomScale;
+    return { cx, cy, zoom, offsetX: cx - Math.round(cameraX * zoom) / zoom, offsetY: cy - Math.round(cameraY * zoom) / zoom };
+}
+
+/** The map tile under a point of the canvas */
+function tileAtCanvas(px, py) {
+    const { cx, cy, zoom, offsetX, offsetY } = getView();
+    return {
+        x: Math.floor((cx + (px - cx) / zoom - offsetX) / TILE_SIZE),
+        y: Math.floor((cy + (py - cy) / zoom - offsetY) / TILE_SIZE)
+    };
+}
+
+function drawHealthBar(x, y, w, h, e) {
+    const pct = Math.max(0, e.hp / e.maxHp);
+    ctx.fillStyle = '#0b0c10';
+    ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+    ctx.fillStyle = pct > 0.5 ? '#2ecc71' : pct > 0.25 ? '#f39c12' : '#e74c3c';
+    ctx.fillRect(x, y, Math.ceil(w * pct), h);
+}
+
+/** Small text that can be read on any background */
+function drawMapLabel(text, x, y, color, size = 0.42) {
+    ctx.font = `bold ${TILE_SIZE * size}px "Fira Code", monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(8, 6, 14, 0.9)';
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+    ctx.lineWidth = 1;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
 }
 
 function render() {
@@ -338,19 +297,12 @@ function render() {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     // Smooth zoom lerp
+    if (!zoomChosen) window.zoomTarget = automaticZoom();
+    if (cameraX === 0 && cameraY === 0) window.zoomScale = window.zoomTarget;
     window.zoomScale += (window.zoomTarget - window.zoomScale) * 0.12;
 
     ctx.font = `${TILE_SIZE}px "Fira Code", monospace`;
     ctx.textBaseline = 'top';
-
-    const cx = Math.floor(canvas.width / 2);
-    const cy = Math.floor(canvas.height / 2);
-
-    // Apply zoom transform (around center)
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(window.zoomScale, window.zoomScale);
-    ctx.translate(-cx, -cy);
 
     // Smooth Camera Lerp
     const targetCamX = player.x * TILE_SIZE;
@@ -363,14 +315,29 @@ function render() {
         cameraY += (targetCamY - cameraY) * lerpSpeed;
     }
 
-    const offsetX = cx - cameraX;
-    const offsetY = cy - cameraY;
+    const { cx, cy, zoom, offsetX, offsetY } = getView();
+    ctx.imageSmoothingEnabled = false;
 
-    // Draw Map
-    for (let x = 0; x < MAP_WIDTH; x++) {
-        for (let y = 0; y < MAP_HEIGHT; y++) {
+    // Apply zoom transform (around center)
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-cx, -cy);
+
+    // Draw Map: only the part that fits on the canvas
+    const first = tileAtCanvas(0, 0), last = tileAtCanvas(canvas.width, canvas.height);
+    const labels = [];
+    for (let x = Math.max(0, first.x); x <= Math.min(MAP_WIDTH - 1, last.x); x++) {
+        for (let y = Math.max(0, first.y); y <= Math.min(MAP_HEIGHT - 1, last.y); y++) {
             const tile = map[x][y];
-            if (tile.explored || player.hasESP) {
+            if (tile.explored || player.hasESP || (isTileMode() && isHouseTile(x, y))) {
+                const ox = offsetX + x * TILE_SIZE, oy = offsetY + y * TILE_SIZE;
+                if (isTileMode()) {
+                    ctx.drawImage(mapSprite(x, y), ox, oy, TILE_SIZE, TILE_SIZE);
+                    if (tile.isTown && TOWN_BUILDINGS[tile.type]) labels.push([TOWN_BUILDINGS[tile.type].name, ox + TILE_SIZE / 2, oy - TILE_SIZE * 1.5]);
+                    continue;
+                }
+
                 let color = tile.visible ? (tile.type === 'wall' ? COLORS.LIT_WALL : COLORS.LIT_FLOOR)
                     : (tile.type === 'wall' ? COLORS.DARK_WALL : COLORS.DARK_FLOOR);
                 
@@ -388,79 +355,36 @@ function render() {
                     else if (tile.type === 'shop') color = tile.visible ? COLORS.GOLD : '#666';
                 }
 
-                const ox = offsetX + x * TILE_SIZE, oy = offsetY + y * TILE_SIZE;
-
-                if (isTileMode()) {
-                    // --- TILE MODE ---
-                    const t = tile.type;
-                    if (t === 'wall' || t === 'locked_door' || t === 'secret_wall') {
-                        drawTileWall(ox, oy, tile.visible ? color : '#1a1a2e', TILE_SIZE, TILE_SIZE);
-                    } else if (t === 'stairs_down' || t === 'stairs_up') {
-                        drawTileStairs(ox, oy, color, TILE_SIZE, TILE_SIZE);
-                    } else if (TOWN_BUILDINGS[t] || t === 'shrine') {
-                        drawTileBuilding(ox, oy, tile.char, color, TILE_SIZE, TILE_SIZE);
-                    } else if (t === 'lava') {
-                        ctx.fillStyle = '#3a1500';
-                        ctx.fillRect(ox + TILE_PAD, oy + TILE_PAD, TILE_SIZE - TILE_PAD*2, TILE_SIZE - TILE_PAD*2);
-                        ctx.fillStyle = color;
-                        ctx.font = `bold ${TILE_SIZE*0.5}px "Fira Code", monospace`;
-                        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                        ctx.fillText('~', ox+TILE_SIZE/2, oy+TILE_SIZE/2);
-                        ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-                    } else if (t === 'ice') {
-                        drawTileRect(ox, oy, tile.visible ? '#0a2030' : '#0a0a15', TILE_SIZE, TILE_SIZE);
-                    } else if (t === 'gas') {
-                        drawTileRect(ox, oy, tile.visible ? '#0a1a0a' : '#0a0a15', TILE_SIZE, TILE_SIZE);
-                    } else if (t === 'water') {
-                        drawTileRect(ox, oy, tile.visible ? '#0a1030' : '#0a0a15', TILE_SIZE, TILE_SIZE);
-                    } else if (t === 'trap' || t === 'trapdoor') {
-                        drawTileRect(ox, oy, tile.visible ? '#1a0a0a' : '#0a0a15', TILE_SIZE, TILE_SIZE);
-                        if (tile.visible || !tile.hidden) {
-                            ctx.fillStyle = color;
-                            ctx.font = `${TILE_SIZE*0.5}px "Fira Code", monospace`;
-                            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                            ctx.fillText(tile.char, ox+TILE_SIZE/2, oy+TILE_SIZE/2);
-                            ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-                        }
-                    } else if (t === 'lore_altar') {
-                        drawTileBuilding(ox, oy, '&', color, TILE_SIZE, TILE_SIZE);
-                    } else {
-                        // Floor / default
-                        drawTileRect(ox, oy, tile.visible ? color : COLORS.DARK_FLOOR, TILE_SIZE, TILE_SIZE);
-                    }
-                } else {
-                    // --- ASCII MODE ---
-                    ctx.fillStyle = color;
-                    ctx.fillText(tile.char, ox, oy);
-                }
+                ctx.fillStyle = color;
+                ctx.fillText(tile.char, ox, oy);
             }
         }
     }
+
+    labels.forEach(([text, x, y]) => drawMapLabel(text, x, y, '#fff3d6'));
+
+    // Draw corpses first, so that they do not cover what the monster dropped
+    entities.filter(e => e.hp <= 0).forEach(e => {
+        if (map[e.x][e.y].visible) {
+            const ox = offsetX + e.x * TILE_SIZE, oy = offsetY + e.y * TILE_SIZE;
+            if (isTileMode()) {
+                drawCorpse(e, ox, oy);
+            } else {
+                ctx.fillStyle = e.color;
+                ctx.fillText(e.char, ox, oy);
+            }
+        }
+    });
 
     // Draw Items
     items.forEach(i => {
         if (map[i.x][i.y].visible) {
             const ox = offsetX + i.x * TILE_SIZE, oy = offsetY + i.y * TILE_SIZE;
             if (isTileMode()) {
-                drawTileItem(ox, oy, i.char, i.color, TILE_SIZE, TILE_SIZE);
+                drawItem(i, ox, oy);
             } else {
                 ctx.fillStyle = i.color;
                 ctx.fillText(i.char, ox, oy);
-            }
-        }
-    });
-
-    // Draw Corpses
-    entities.filter(e => e.hp <= 0).forEach(e => {
-        if (map[e.x][e.y].visible) {
-            const ox = offsetX + e.x * TILE_SIZE, oy = offsetY + e.y * TILE_SIZE;
-            if (isTileMode()) {
-                ctx.globalAlpha = 0.3;
-                drawTileChar(ox, oy, e.char, e.color, TILE_SIZE, TILE_SIZE);
-                ctx.globalAlpha = 1.0;
-            } else {
-                ctx.fillStyle = e.color;
-                ctx.fillText(e.char, ox, oy);
             }
         }
     });
@@ -475,7 +399,15 @@ function render() {
         }
         const ox = offsetX + e.x * TILE_SIZE, oy = offsetY + e.y * TILE_SIZE;
         const ew = e.w || 1, eh = e.h || 1;
-        if (isVisible) {
+        if (isVisible && isTileMode()) {
+            if (!e.isPlayer && !map[e.x][e.y].visible) ctx.globalAlpha = 0.5; // sensed, not seen
+            const rise = Math.max(0, drawEntity(e, ox, oy));
+            if (!e.isPlayer) {
+                if (e.hp < e.maxHp) drawHealthBar(ox + 2, oy - rise - 3, TILE_SIZE * ew - 4, 2, e);
+                if (e.miniBoss || e.bossPhases) drawMapLabel(e.name, ox + TILE_SIZE * ew / 2, oy - rise - 10, '#ffd0a0', 0.38);
+            }
+            ctx.globalAlpha = 1.0;
+        } else if (isVisible) {
             // Phase XI: Large monster rendering (2x1, 1x2, 2x2)
             if (ew > 1 || eh > 1) {
                 if (!e.isPlayer && !map[e.x][e.y].visible && player.hasESP) ctx.globalAlpha = 0.5;
@@ -509,34 +441,21 @@ function render() {
                 ctx.fillRect(barX, barY, Math.floor(barW * pct), barH);
                 ctx.textAlign = 'left';
                 ctx.textBaseline = 'top';
+                ctx.font = `${TILE_SIZE}px "Fira Code", monospace`; // back to the size of the other letters
                 ctx.globalAlpha = 1.0;
             } else if (e.isPlayer) {
                 ctx.shadowBlur = player.hasESP ? 20 : 10;
                 ctx.shadowColor = e.color;
-                if (isTileMode()) {
-                    ctx.shadowBlur = 0;
-                    drawTilePlayer(ox, oy, e.color, TILE_SIZE, TILE_SIZE);
-                } else {
-                    ctx.fillStyle = e.color;
-                    ctx.fillText(e.char, ox, oy);
-                }
+                ctx.fillStyle = e.color;
+                ctx.fillText(e.char, ox, oy);
             } else if (!map[e.x][e.y].visible && player.hasESP) {
                 ctx.globalAlpha = 0.5;
-                if (isTileMode()) {
-                    drawTileChar(ox, oy, e.char, e.color, TILE_SIZE, TILE_SIZE);
-                } else {
-                    ctx.fillStyle = e.color;
-                    ctx.fillText(e.char, ox, oy);
-                }
+                ctx.fillStyle = e.color;
+                ctx.fillText(e.char, ox, oy);
             } else {
                 ctx.shadowBlur = 0;
-                if (isTileMode()) {
-                    // Monster tile: colored rectangle with monster char
-                    drawTileChar(ox, oy, e.char, e.color, TILE_SIZE, TILE_SIZE);
-                } else {
-                    ctx.fillStyle = e.color;
-                    ctx.fillText(e.char, ox, oy);
-                }
+                ctx.fillStyle = e.color;
+                ctx.fillText(e.char, ox, oy);
             }
             ctx.globalAlpha = 1.0;
             ctx.shadowBlur = 0;
@@ -576,13 +495,13 @@ function render() {
             sh += area * 2 * TILE_SIZE;
         }
 
-        ctx.fillRect(offsetX + rx * TILE_SIZE, offsetY + ry * TILE_SIZE - TILE_SIZE * 0.8, sw, sh);
+        ctx.fillRect(offsetX + rx * TILE_SIZE, offsetY + ry * TILE_SIZE, sw, sh);
         ctx.strokeStyle = '#e74c3c';
-        ctx.strokeRect(offsetX + rx * TILE_SIZE, offsetY + ry * TILE_SIZE - TILE_SIZE * 0.8, sw, sh);
+        ctx.strokeRect(offsetX + rx * TILE_SIZE, offsetY + ry * TILE_SIZE, sw, sh);
 
         ctx.beginPath();
-        ctx.moveTo(offsetX + player.x * TILE_SIZE + TILE_SIZE / 2, offsetY + player.y * TILE_SIZE - TILE_SIZE / 2);
-        ctx.lineTo(offsetX + targetX * TILE_SIZE + TILE_SIZE / 2, offsetY + targetY * TILE_SIZE - TILE_SIZE / 2);
+        ctx.moveTo(offsetX + player.x * TILE_SIZE + TILE_SIZE / 2, offsetY + player.y * TILE_SIZE + TILE_SIZE / 2);
+        ctx.lineTo(offsetX + targetX * TILE_SIZE + TILE_SIZE / 2, offsetY + targetY * TILE_SIZE + TILE_SIZE / 2);
         ctx.strokeStyle = 'rgba(231, 76, 60, 0.2)';
         ctx.stroke();
     }
@@ -625,22 +544,21 @@ function render() {
     ctx.textAlign = 'left';
     ctx.shadowBlur = 0;
 
+    ctx.restore(); // the rest is drawn in canvas pixels
+
     // Draw darkness vignette filter
     if (gameState !== 'SHOP' && gameState !== 'CHAR_CREATE' && gameState !== 'HEALER') {
-        const sightRadius = currentFloor === 0 ? 15 * TILE_SIZE : 7 * TILE_SIZE;
+        const sightRadius = (currentFloor === 0 ? 15 : 7) * TILE_SIZE * zoom;
         const gradient = ctx.createRadialGradient(
-            cx, cy, sightRadius * 0.4,
+            cx, cy, sightRadius * (isTileMode() ? 0.75 : 0.4),
             cx, cy, Math.max(sightRadius, canvas.width / 2)
         );
         gradient.addColorStop(0, "rgba(0, 0, 0, 0)");
-        gradient.addColorStop(1, "rgba(11, 12, 16, 0.95)");
+        gradient.addColorStop(1, `rgba(11, 12, 16, ${!isTileMode() ? 0.95 : currentFloor === 0 && timeOfDay === 'Day' ? 0.35 : 0.7})`);
 
         ctx.fillStyle = gradient;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
-
-    // Restore zoom transform before drawing UI overlays
-    ctx.restore();
 
     // --- Minimap (top-left corner) ---
     if (currentFloor > 0 && gameState === 'PLAYING') {
@@ -736,7 +654,7 @@ function render() {
         }
 
         // Zoom indicator (bottom-right of minimap area)
-        if (window.zoomScale && Math.abs(window.zoomScale - 1.0) > 0.05) {
+        if (zoomChosen) {
             ctx.save();
             ctx.font = '10px "Fira Code", monospace';
             ctx.textAlign = 'left';
@@ -829,8 +747,8 @@ function render() {
                 });
                 const w = maxWidth + 16;
                 const h = (tooltipLines.length * 20) + 6;
-                let boxX = offsetX + tx * TILE_SIZE + 20;
-                let boxY = offsetY + ty * TILE_SIZE + 20;
+                let boxX = cx + (offsetX + tx * TILE_SIZE - cx) * zoom + 20;
+                let boxY = cy + (offsetY + ty * TILE_SIZE - cy) * zoom + 20;
 
                 if (boxX + w > canvas.width) boxX = canvas.width - w - 5;
                 if (boxY + h > canvas.height) boxY = canvas.height - h - 5;
