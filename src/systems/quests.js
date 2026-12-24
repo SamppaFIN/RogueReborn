@@ -175,20 +175,8 @@ function claimQuestReward(questId) {
         }
     }
 
-    // Check level up from quest XP
-    while (player.xp >= player.nextXp) {
-        player.level++;
-        player.maxHp += 5;
-        player.hp = player.maxHp;
-        player.atk += 1;
-        player.nextXp = Math.floor(player.nextXp * 1.8);
-        // Award 1 skill point every 2 levels
-        if (player.level % 2 === 0) {
-            player.skillPoints = (player.skillPoints || 0) + 1;
-            logMessage(`Skill Point earned! (Total: ${player.skillPoints})`, 'kill');
-        }
-        logMessage(`LEVEL UP! You are now level ${player.level}.`, 'magic');
-    }
+    gainLevels();
+    if (player.skillPoints > 0) logMessage(`You have ${player.skillPoints} skill point(s) to spend. Press [K].`, 'hint');
 
     spawnParticle(player.x, player.y, 'REWARDED!', '#f1c40f');
     return true;
@@ -329,8 +317,10 @@ function openQuestJournal() {
 // ─── Skill Menu UI ───
 
 function openSkillMenu() {
-    if (!player.class || !SKILL_TREES[player.class]) return;
+    if (!['PLAYING', 'LEVEL_UP', 'SKILL_MENU'].includes(gameState) || !SKILL_TREES[player.class]) return;
     const tree = SKILL_TREES[player.class];
+    const points = player.skillPoints || 0;
+    document.getElementById('levelUpModal').classList.remove('active');
 
     let modal = document.getElementById('skillModal');
     if (!modal) {
@@ -341,25 +331,29 @@ function openSkillMenu() {
             <h2 id="skill-tree-title" style="text-align:center;"></h2>
             <div id="skill-points-display" style="text-align:center; margin-bottom: 10px;"></div>
             <div id="skill-list"></div>
-            <button onclick="document.getElementById('skillModal').classList.remove('active'); gameState='PLAYING';" style="margin-top: 15px; width: 100%;">Close (K)</button>
+            <button class="btn" onclick="closeSkillMenu()" style="margin-top: 15px; width: 100%;">Close [K] or [Esc]</button>
         </div>`;
         document.body.appendChild(modal);
     }
 
     document.getElementById('skill-tree-title').innerHTML = `<span style="color: ${tree.color};">⚔ ${tree.name}</span>`;
-    document.getElementById('skill-points-display').innerHTML = `<span style="color: #f1c40f;">Skill Points: ${player.skillPoints || 0}</span>`;
-
-    if (!player.unlockedSkills) player.unlockedSkills = [];
+    const statButtons = ['str', 'int', 'dex'].map(stat => {
+        const label = `${stat.toUpperCase()} ${player.stats[stat]}`;
+        return points > 0 ? `<button onclick="spendSkillPoint('${stat}')" style="margin: 4px; padding: 4px 12px; background: #f39c12; color: #000; border: none; cursor: pointer;">${label} → ${player.stats[stat] + 1} (1 SP)</button>`
+            : `<span style="margin: 4px 12px; color: #888;">${label}</span>`;
+    }).join('');
+    document.getElementById('skill-points-display').innerHTML = `<div style="color: #f1c40f; margin-bottom: 6px;">Skill Points: ${points}</div>${statButtons}`;
 
     let html = '';
     for (const skill of tree.skills) {
-        let isUnlocked = skill.unlocked || player.unlockedSkills.includes(skill.id);
-        let canUnlock = !isUnlocked && player.level >= skill.level && (player.skillPoints || 0) >= skill.cost;
+        let isUnlocked = skill.unlocked || hasSkill(skill.id);
+        let canUnlock = canLearnSkill(skill);
         let isLevelLocked = !isUnlocked && player.level < skill.level;
 
         let bgColor = isUnlocked ? 'rgba(46, 204, 113, 0.15)' : 'rgba(255,255,255,0.05)';
         let borderColor = isUnlocked ? '#2ecc71' : canUnlock ? '#f39c12' : '#555';
-        let typeLabel = skill.type === 'active' ? '⚡ Active' : '🔵 Passive';
+        let typeLabel = skill.type === 'active' ? `⚡ Active [${skill.key}]` : '🔵 Passive';
+        if (skill.cooldown) typeLabel += ` | Cooldown ${cooldownTurns(skill.cooldown)} turns`;
 
         html += `<div style="padding: 10px; margin: 6px 0; border-left: 3px solid ${borderColor}; background: ${bgColor};">
             <div><strong style="color: ${tree.color};">${skill.name}</strong> <span style="color: #888; font-size: 0.8em;">${typeLabel} | Lv ${skill.level}${skill.cost > 0 ? ' | Cost: ' + skill.cost + ' SP' : ''}</span></div>
@@ -375,14 +369,20 @@ function openSkillMenu() {
     gameState = 'SKILL_MENU';
 }
 
+function closeSkillMenu() {
+    document.getElementById('skillModal').classList.remove('active');
+    gameState = 'PLAYING';
+    updateUI();
+}
+
+function canLearnSkill(skill) {
+    return !skill.unlocked && !hasSkill(skill.id) && player.level >= skill.level && (player.skillPoints || 0) >= skill.cost;
+}
+
 function unlockSkill(skillId) {
-    if (!player.class || !SKILL_TREES[player.class]) return;
     const tree = SKILL_TREES[player.class];
-    const skill = tree.skills.find(s => s.id === skillId);
-    if (!skill) return;
-    if (player.unlockedSkills && player.unlockedSkills.includes(skillId)) return;
-    if ((player.skillPoints || 0) < skill.cost) return;
-    if (player.level < skill.level) return;
+    const skill = tree && tree.skills.find(s => s.id === skillId);
+    if (!skill || !canLearnSkill(skill)) return;
 
     if (!player.unlockedSkills) player.unlockedSkills = [];
     player.unlockedSkills.push(skillId);
@@ -393,13 +393,14 @@ function unlockSkill(skillId) {
         applyPassiveSkill(skill);
     }
 
-    logMessage(`Skill Unlocked: ${skill.name}!`, 'kill');
+    logMessage(`Skill Unlocked: ${skill.name}!${skill.type === 'active' ? ` Use it with [${skill.key}].` : ''}`, 'kill');
     spawnParticle(player.x, player.y, skill.name + '!', tree.color);
 
     // Refresh the menu
-    openSkillMenu();
+    if (gameState === 'SKILL_MENU') openSkillMenu();
 }
 
+/** Bonuses written into the player's stats. The other passives are looked up where they apply. */
 function applyPassiveSkill(skill) {
     if (!skill.effect) return;
     if (skill.effect.type === 'stat_bonus') {

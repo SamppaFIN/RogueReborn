@@ -50,6 +50,29 @@ function findNearestVisibleItem() {
     return keyItem || bestItem;
 }
 
+// --- Keys ---
+
+/** Direction of every movement key, by keyId(). */
+const MOVEMENT_KEYS = {
+    ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
+    w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0],
+    Numpad7: [-1, -1], Numpad8: [0, -1], Numpad9: [1, -1],
+    Numpad4: [-1, 0], Numpad6: [1, 0],
+    Numpad1: [-1, 1], Numpad2: [0, 1], Numpad3: [1, 1]
+};
+
+/**
+ * One name per physical key: letters in lower case, and Numpad1-9 apart from the number row,
+ * which uses items. The numpad works the same with and without NumLock.
+ */
+function keyId(e) {
+    if (/^Numpad[1-9]$/.test(e.code || '')) return e.code;
+    return e.key.length === 1 ? e.key.toLowerCase() : e.key;
+}
+
+// Keys that were pressed in a menu or while targeting: they do nothing in the game until released
+const menuKeys = new Set();
+
 // --- Mouse Input ---
 if (!window.inputHandlersInitialized) {
     canvas.addEventListener('mousemove', e => {
@@ -153,17 +176,72 @@ if (!window.inputHandlersInitialized) {
     
     // --- Keyboard Input ---
     window.addEventListener('keydown', e => {
-    keys[e.key] = true;
-    if (!e.repeat && stopResting('You stop resting.') && /^(r|escape)$/i.test(e.key)) return;
+    if (/^(input|textarea|select)$/i.test(e.target?.tagName || '')) return; // typing, not playing
+    const id = keyId(e);
+
+    // Ctrl and Cmd shortcuts belong to the browser
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        if (e.ctrlKey && id === 'g') {
+            e.preventDefault();
+            toggleRenderMode();
+        }
+        return;
+    }
+    if (e.altKey) {
+        handleDebugKey(e);
+        return;
+    }
+
+    const targeting = gameState === 'TARGETING' || gameState === 'RANGED_TARGETING';
+    if (e.repeat) {
+        if (gameState === 'PLAYING' && menuKeys.has(id)) return;
+    } else if (gameState === 'PLAYING') menuKeys.delete(id);
+    else menuKeys.add(id);
+
+    // No page scrolling, and no pressing of the sidebar button that was clicked last
+    if ((gameState === 'PLAYING' || targeting) && (MOVEMENT_KEYS[id] || id === ' ' || id === 'Enter')) e.preventDefault();
+
+    if (gameState === 'PLAYING') keys[id] = true;
+    if (!e.repeat && stopResting('You stop resting.') && /^(r|Escape)$/.test(id)) return;
 
     // Close Modals
-    if (e.key === 'Escape') {
-        closeAllModals();
-        if (gameState === 'TARGETING' || gameState === 'RANGED_TARGETING') {
+    if (id === 'Escape') {
+        if (['START', 'INTRO', 'CHAR_CREATE', 'PLAYER_DEAD'].includes(gameState)) return;
+        closeAllModals(); // also sets gameState to PLAYING
+        if (targeting) {
             logMessage("Cancelled action.", "hint");
-            gameState = 'PLAYING';
             render();
         }
+        return;
+    }
+
+    // Item selection by letter comes before the hotkeys, which use the same letters
+    if (gameState === 'USE_MENU') {
+        if (window.useModalMapping[id] !== undefined) {
+            useItem(window.useModalMapping[id]);
+            closeUseModal();
+        } else if (id === 'u') closeUseModal();
+        return;
+    }
+    if (gameState === 'DROP_MENU') {
+        if (window.dropModalMapping[id] !== undefined) {
+            dropItem(window.dropModalMapping[id]);
+            closeDropModal();
+        } else if (id === 'x') closeDropModal();
+        return;
+    }
+
+    if (targeting) {
+        const step = MOVEMENT_KEYS[id];
+        if (step) {
+            targetX = Math.max(0, Math.min(MAP_WIDTH - 1, targetX + step[0]));
+            targetY = Math.max(0, Math.min(MAP_HEIGHT - 1, targetY + step[1]));
+            render();
+        } else if (id === 'f' || id === 'Enter') {
+            if (gameState === 'TARGETING') executeTargetSpell();
+            else executeRangedAttack();
+        }
+        return;
     }
 
     // Zoom shortcuts (+ / -)
@@ -195,38 +273,18 @@ if (!window.inputHandlersInitialized) {
         return;
     }
 
-    if (e.key === 'u' || e.key === 'U') {
+    if (id === 'u') {
         if (gameState === 'PLAYING') openUseModal();
-        else if (gameState === 'USE_MENU') closeUseModal();
         return;
     }
 
-    if (e.key === 'x' || e.key === 'X') {
+    if (id === 'x') {
         if (gameState === 'PLAYING') openDropModal();
-        else if (gameState === 'DROP_MENU') closeDropModal();
-        return;
-    }
-
-    // Handle a-z selections for USE and DROP menus
-    if (gameState === 'USE_MENU' && window.useModalMapping) {
-        const key = e.key.toLowerCase();
-        if (window.useModalMapping[key] !== undefined) {
-            useItem(window.useModalMapping[key]);
-            closeUseModal();
-        }
-        return;
-    }
-    if (gameState === 'DROP_MENU' && window.dropModalMapping) {
-        const key = e.key.toLowerCase();
-        if (window.dropModalMapping[key] !== undefined) {
-            dropItem(window.dropModalMapping[key]);
-            closeDropModal();
-        }
         return;
     }
 
     if (e.key === 'p' || e.key === 'P') {
-        if (typeof toggleAutoPlay === 'function') toggleAutoPlay();
+        if (gameState === 'PLAYING' || window.isAutoPlayActive) toggleAutoPlay();
         return;
     }
 
@@ -243,12 +301,8 @@ if (!window.inputHandlersInitialized) {
 
     // Phase V: Skill Menu (K)
     if (e.key === 'k' || e.key === 'K') {
-        if (gameState === 'PLAYING') {
-            if (typeof openSkillMenu === 'function') openSkillMenu();
-        } else if (gameState === 'SKILL_MENU') {
-            document.getElementById('skillModal').classList.remove('active');
-            gameState = 'PLAYING';
-        }
+        if (gameState === 'SKILL_MENU') closeSkillMenu();
+        else openSkillMenu();
         return;
     }
 
@@ -262,60 +316,8 @@ if (!window.inputHandlersInitialized) {
         return;
     }
 
-    if (gameState === 'TARGETING') {
-        let dx = 0, dy = 0;
-        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === '8') dy = -1;
-        if (e.key === 'ArrowDown' || e.key === 's' || e.key === '2') dy = 1;
-        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === '4') dx = -1;
-        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === '6') dx = 1;
-
-        if (dx !== 0 || dy !== 0) {
-            targetX = Math.max(0, Math.min(MAP_WIDTH - 1, targetX + dx));
-            targetY = Math.max(0, Math.min(MAP_HEIGHT - 1, targetY + dy));
-            render();
-            return;
-        }
-
-        if (e.key === 'Enter') {
-            executeTargetSpell();
-            return;
-        }
-        if (e.key === 'Escape') {
-            logMessage("Cancelled targeting.", "hint");
-            gameState = 'PLAYING';
-            render();
-            return;
-        }
-    }
-
-    if (gameState === 'RANGED_TARGETING') {
-        let dx = 0, dy = 0;
-        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === '8') dy = -1;
-        if (e.key === 'ArrowDown' || e.key === 's' || e.key === '2') dy = 1;
-        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === '4') dx = -1;
-        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === '6') dx = 1;
-
-        if (dx !== 0 || dy !== 0) {
-            targetX = Math.max(0, Math.min(MAP_WIDTH - 1, targetX + dx));
-            targetY = Math.max(0, Math.min(MAP_HEIGHT - 1, targetY + dy));
-            render();
-            return;
-        }
-
-        if (e.key === 'f' || e.key === 'F' || e.key === 'Enter') {
-            executeRangedAttack();
-            return;
-        }
-        if (e.key === 'Escape') {
-            logMessage("Cancelled fire.", "hint");
-            gameState = 'PLAYING';
-            render();
-            return;
-        }
-    }
-
     // Paralyzed: only menus, saving and movement (which attemptAction refuses) get through
-    if (gameState === 'PLAYING' && player.paralyzedTimer > 0 && /^([tqfmsg,<>1-9]|enter)$/i.test(e.key)) {
+    if (gameState === 'PLAYING' && player.paralyzedTimer > 0 && /^([tqecfmzg,<>1-9]|Enter)$/.test(id)) {
         blockedByParalysis();
         return;
     }
@@ -353,12 +355,8 @@ if (!window.inputHandlersInitialized) {
         return;
     }
 
-    if (e.key === 'q' || e.key === 'Q') {
-        if (gameState === 'PLAYING') {
-            if (typeof useClassSkill === 'function') {
-                useClassSkill();
-            }
-        }
+    if (id === 'q' || id === 'e' || id === 'c') {
+        if (gameState === 'PLAYING') useSkill(id.toUpperCase());
         return;
     }
 
@@ -407,7 +405,7 @@ if (!window.inputHandlersInitialized) {
                 if (map[line[i].x][line[i].y].type === 'wall') { logMessage("No line of sight.", "hint"); return; }
             }
             player.mana -= 5;
-            const dmg = Math.max(1, 4 + Math.floor((player.stats.int - 10) / 2) + Math.floor(Math.random() * 5));
+            const dmg = spellDamage(4 + Math.floor(Math.random() * 5));
             nearest.hp -= dmg;
             spawnParticle(nearest.x, nearest.y, `-${dmg}`, '#3498db');
             logMessage(`Magic Missile hits ${nearest.name} for ${dmg}!`, 'magic');
@@ -420,166 +418,130 @@ if (!window.inputHandlersInitialized) {
         return;
     }
 
-    // Inventory selection (1-9)
-    // Inventory selection (1-9) via Quickbar
-    if (gameState === 'PLAYING' && e.key >= '1' && e.key <= '9' && !e.altKey) {
-        const slot = parseInt(e.key) - 1;
-        if (window.quickbarMap && window.quickbarMap[slot]) {
-            useItem(window.quickbarMap[slot].index);
-        }
+    if (gameState !== 'PLAYING') return;
+
+    // Number row: inventory selection (1-9) via Quickbar
+    if (/^[1-9]$/.test(id)) {
+        const entry = !e.repeat && window.quickbarMap && window.quickbarMap[id - 1];
+        if (entry) useItem(entry.index);
+        return;
     }
 
-    // Explicit Stairs
-    if (gameState === 'PLAYING' && e.key === '>') {
-        checkStairs(player.x, player.y, true);
-    }
-    if (gameState === 'PLAYING' && e.key === '<') {
-        checkStairs(player.x, player.y, true);
+    // Stairs: '<' up, '>' down, Enter either way. Not on repeat, or a held key could take the next stairs too
+    if (id === '<' || id === '>' || id === 'Enter') {
+        if (e.repeat) return;
+        const tile = map[player.x][player.y].type;
+        const usable = { '<': ['stairs_up'], '>': ['stairs_down'], Enter: ['stairs_up', 'stairs_down'] }[id];
+        if (usable.includes(tile)) checkStairs(player.x, player.y, true);
+        else if (id !== 'Enter') logMessage(`There are no stairs ${id === '<' ? 'up' : 'down'} here.`, 'hint');
+        return;
     }
 
     // Explicit Pickup
-    if (gameState === 'PLAYING' && (e.key === 'g' || e.key === ',')) {
-        collectItems(player.x, player.y);
-    }
+    if (id === 'g' || id === ',') collectItems(player.x, player.y);
 
-    // --- DEBUG AUTOMATION SUITE (Alt + 1-8) ---
-    if (e.altKey && gameState === 'PLAYING') {
-        if (e.key === '1') { // Skip Floor
-            currentFloor++;
-            logMessage(`DEBUG: Skipping to Dungeon Level ${currentFloor}`, 'magic');
-            generateDungeon();
-            computeFOV();
-            updateUI();
-        }
-        if (e.key === '2') { // Add Gold
-            player.gold += 1000;
-            logMessage("DEBUG: Added 1000 Gold.", "pickup");
-            updateUI();
-        }
-        if (e.ctrlKey && e.key === '3') { // Full Heal
-            player.hp = player.maxHp;
-            logMessage("DEBUG: Full Heal Applied.", "magic");
-            updateUI();
-        }
-        if (e.ctrlKey && e.key === '4') { // Level Up
-            player.xp += 1000;
-            logMessage("DEBUG: Added 1000 XP.", "magic");
-            updateUI();
-        }
-        if (e.ctrlKey && e.key === '5') { // Reveal Map
-            for (let x = 0; x < MAP_WIDTH; x++) {
-                for (let y = 0; y < MAP_HEIGHT; y++) map[x][y].explored = true;
-            }
-            logMessage("DEBUG: Map Revealed.", "hint");
-            render();
-        }
-        if (e.ctrlKey && e.key === '6') { // Nuke Floor
-            entities.forEach(ent => {
-                if (!ent.isPlayer && ent.hp > 0) {
-                    ent.hp = 0;
-                    ent.char = '%'; ent.color = '#888'; ent.blocksMovement = false;
-                    ent.name = `${ent.name} remains`;
-                }
-            });
-            logMessage("DEBUG: Floor Nuked!", "damage");
-            render();
-        }
-        if (e.ctrlKey && e.key === '7') { // God Gear
-            const gear = [
-                ITEM_DB.find(i => i.name === 'Vorpal Sword'),
-                ITEM_DB.find(i => i.name === 'Mithril Plate'),
-                ITEM_DB.find(i => i.name === 'Helm of Telepathy')
-            ];
-            gear.forEach(i => {
-                if (i) {
-                    const instance = { ...i, identified: true };
-                    player.inventory.push(instance);
-                    let slot = instance.effect === 'esp' ? 'helm' : instance.type;
-                    player.equipment[slot] = instance;
-                    if (instance.effect === 'esp') player.hasESP = true;
-                }
-            });
-            logMessage("DEBUG: God Gear Equipped.", "magic");
-            updateUI();
-        }
-        if (e.ctrlKey && e.key === '8') { // Recall to Town
-            currentFloor = 0;
-            generateTown();
-            logMessage("DEBUG: Recalled to Town.", "magic");
-            computeFOV();
-            updateUI();
-        }
-        if (e.ctrlKey && e.key === 'g') { // Toggle Tile Graphics
-            e.preventDefault();
-            if (typeof window.toggleRenderMode === 'function') window.toggleRenderMode();
-        }
-    }
-
-    // 's' — #33 Search for secret rooms
-    if (e.key === 's' && gameState === 'PLAYING') {
-        const dirs = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]];
-        let found = false;
-        for (const [dx, dy] of dirs) {
-            const sx = player.x + dx, sy = player.y + dy;
-            if (sx >= 0 && sx < MAP_WIDTH && sy >= 0 && sy < MAP_HEIGHT && map[sx][sy].type === 'secret_wall') {
-                map[sx][sy].type = 'floor'; map[sx][sy].char = CHARS.FLOOR;
-                logMessage('You find a secret cache!', 'magic');
-                spawnParticle(player.x, player.y, 'SECRET!', '#f1c40f');
-                if (map[sx][sy].secretCache) spawnRandomItemAt(sx, sy);
-                found = true;
-            }
-        }
-        if (!found) logMessage('You search but find nothing.', 'hint');
-        player.energy -= ENERGY_THRESHOLD;
-    }
+    // #33 Search for secret rooms: takes a turn, so it waits until the player can act
+    if (id === 'z' && !window.isAutoPlayActive) bufferedAction = { type: 'search' };
 
     // F5 — Save Game, F9 — Load Game
-    if (e.key === 'F5' && gameState === 'PLAYING') { e.preventDefault(); saveGame(); }
-    if (e.key === 'F9' && gameState === 'PLAYING') { e.preventDefault(); loadGame(); }
-
-    if (gameState === 'PLAYING') {
-        if (e.key === '<') {
-            if (map[player.x][player.y].type === 'stairs_up') {
-                checkStairs(player.x, player.y, true);
-            } else {
-                logMessage("There are no stairs up here.", "hint");
-            }
-        }
-        if (e.key === '>') {
-            if (map[player.x][player.y].type === 'stairs_down') {
-                checkStairs(player.x, player.y, true);
-            } else {
-                logMessage("There are no stairs down here.", "hint");
-            }
-        }
-        if (e.key === 'Enter') {
-            if (map[player.x][player.y].type === 'stairs_down' || map[player.x][player.y].type === 'stairs_up') {
-                checkStairs(player.x, player.y, true);
-            }
-        }
-    }
+    if (id === 'F5') { e.preventDefault(); saveGame(); }
+    if (id === 'F9') { e.preventDefault(); loadGame(); }
 });
 
     window.addEventListener('keyup', e => {
-        keys[e.key] = false;
+        const id = keyId(e);
+        keys[id] = false;
+        menuKeys.delete(id);
     });
     window.addEventListener('blur', () => {
         for (let k in keys) keys[k] = false;
+        menuKeys.clear();
     });
     window.addEventListener('resize', resizeCanvas);
 
     window.inputHandlersInitialized = true;
 }
 
+// --- DEBUG AUTOMATION SUITE (Alt + 1-8) ---
+function handleDebugKey(e) {
+    if (gameState !== 'PLAYING') return;
+    if (e.key === '1') { // Skip Floor
+        currentFloor++;
+        logMessage(`DEBUG: Skipping to Dungeon Level ${currentFloor}`, 'magic');
+        generateDungeon();
+        computeFOV();
+        updateUI();
+    }
+    if (e.key === '2') { // Add Gold
+        player.gold += 1000;
+        logMessage("DEBUG: Added 1000 Gold.", "pickup");
+        updateUI();
+    }
+    if (e.ctrlKey && e.key === '3') { // Full Heal
+        player.hp = player.maxHp;
+        logMessage("DEBUG: Full Heal Applied.", "magic");
+        updateUI();
+    }
+    if (e.ctrlKey && e.key === '4') { // Level Up
+        player.xp += 1000;
+        logMessage("DEBUG: Added 1000 XP.", "magic");
+        updateUI();
+    }
+    if (e.ctrlKey && e.key === '5') { // Reveal Map
+        for (let x = 0; x < MAP_WIDTH; x++) {
+            for (let y = 0; y < MAP_HEIGHT; y++) map[x][y].explored = true;
+        }
+        logMessage("DEBUG: Map Revealed.", "hint");
+        render();
+    }
+    if (e.ctrlKey && e.key === '6') { // Nuke Floor
+        entities.forEach(ent => {
+            if (!ent.isPlayer && ent.hp > 0) {
+                ent.hp = 0;
+                ent.char = '%'; ent.color = '#888'; ent.blocksMovement = false;
+                ent.name = `${ent.name} remains`;
+            }
+        });
+        logMessage("DEBUG: Floor Nuked!", "damage");
+        render();
+    }
+    if (e.ctrlKey && e.key === '7') { // God Gear
+        const gear = [
+            ITEM_DB.find(i => i.name === 'Vorpal Sword'),
+            ITEM_DB.find(i => i.name === 'Mithril Plate'),
+            ITEM_DB.find(i => i.name === 'Helm of Telepathy')
+        ];
+        gear.forEach(i => {
+            if (i) {
+                const instance = { ...i, identified: true };
+                player.inventory.push(instance);
+                let slot = instance.effect === 'esp' ? 'helm' : instance.type;
+                player.equipment[slot] = instance;
+                if (instance.effect === 'esp') player.hasESP = true;
+            }
+        });
+        logMessage("DEBUG: God Gear Equipped.", "magic");
+        updateUI();
+    }
+    if (e.ctrlKey && e.key === '8') { // Recall to Town
+        currentFloor = 0;
+        generateTown();
+        logMessage("DEBUG: Recalled to Town.", "magic");
+        computeFOV();
+        updateUI();
+    }
+    if (e.ctrlKey && e.key === 'g') { // Toggle Tile Graphics
+        e.preventDefault();
+        if (typeof window.toggleRenderMode === 'function') window.toggleRenderMode();
+    }
+}
+
 // --- Player Action Detection ---
 function getPendingAction() {
     let dx = 0; let dy = 0;
 
-    let cancelKeysPressed = false;
-    const cancelKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', 'W', 'A', 'S', 'D', 'Escape'];
-    for (let k of cancelKeys) {
-        if (keys[k]) cancelKeysPressed = true;
-    }
+    const held = Object.keys(MOVEMENT_KEYS).filter(id => keys[id]);
+    const cancelKeysPressed = held.length > 0 || keys['Escape'];
 
     // Cancel pathing/running/exploring on any directional keypress
     if (cancelKeysPressed) {
@@ -594,17 +556,11 @@ function getPendingAction() {
         return { type: 'move', dx: nextNode.x - player.x, dy: nextNode.y - player.y };
     }
 
-    // WASD Simultaneous Diagonals
-    if (keys['w'] || keys['W'] || keys['ArrowUp'] || keys['8']) dy -= 1;
-    if (keys['s'] || keys['S'] || keys['ArrowDown'] || keys['2']) dy += 1;
-    if (keys['a'] || keys['A'] || keys['ArrowLeft'] || keys['4']) dx -= 1;
-    if (keys['d'] || keys['D'] || keys['ArrowRight'] || keys['6']) dx += 1;
-
-    // Numpad exact diagonals overrides
-    if (keys['7']) { dx = -1; dy = -1; }
-    if (keys['9']) { dx = 1; dy = -1; }
-    if (keys['1']) { dx = -1; dy = 1; }
-    if (keys['3']) { dx = 1; dy = 1; }
+    // Simultaneous keys make diagonals
+    for (const id of held) {
+        dx += MOVEMENT_KEYS[id][0];
+        dy += MOVEMENT_KEYS[id][1];
+    }
 
     dx = Math.sign(dx);
     dy = Math.sign(dy);
@@ -616,11 +572,12 @@ function getPendingAction() {
             runDirY = dy;
         }
         // Consume directional keys after processing to prevent sticky movement
-        ['w','W','a','A','s','S','d','D','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','1','2','3','4','6','7','8','9'].forEach(k => keys[k] = false);
+        held.forEach(id => keys[id] = false);
         return { type: 'move', dx, dy };
     }
 
-    if (keys[' '] || keys['5']) {
+    const waiting = keys['.'] || keys['Numpad5'];
+    if (keys[' '] || waiting) {
         // Space during Autoexplore: Become aggressive/hunt monsters
         if (keys[' '] && isAutoExploring) {
             if (typeof getNearestMonster === 'function') {
@@ -640,7 +597,7 @@ function getPendingAction() {
                 return { type: 'move', dx: e.x - player.x, dy: e.y - player.y };
             }
         }
-        if (keys['5']) return { type: 'wait' };
+        if (waiting) return { type: 'wait' };
         if (keys[' '] && !isAutoExploring) {
             isAutoExploring = true;
             isAutoExploring_Aggressive = false;
@@ -648,7 +605,7 @@ function getPendingAction() {
             keys[' '] = false;
         }
     }
-    if ((keys['o'] || keys['O']) && !isAutoExploring) {
+    if (keys['o'] && !isAutoExploring) {
         isAutoExploring = true;
         activePath = null;
     }
@@ -767,6 +724,10 @@ function executeTargetSpell() {
         if (typeof executeDash === 'function') executeDash(targetX, targetY);
         return;
     }
+    if (activeSpell === 'arcane_blast_skill') {
+        executeArcaneBlast(targetX, targetY);
+        return;
+    }
     if (activeSpell === 'fireball_skill') {
         if (typeof executeFireball === 'function') executeFireball(targetX, targetY);
         return;
@@ -776,7 +737,6 @@ function executeTargetSpell() {
     if (!item || item.charges <= 0) return;
 
     item.charges--;
-    const spellBoostBonus = equipmentBonus('spellBoost');
     logMessage(`You fire a ${(activeSpell || '').replace(/_/g, ' ')}!`, 'magic');
 
     const line = getLine(player.x, player.y, targetX, targetY);
@@ -800,11 +760,11 @@ function executeTargetSpell() {
     }
 
     if (hitEntity) {
-        const lvlBonus = player.spellMastery ? player.level * 2 : 0;
+        const boost = equipmentBonus('spellBoost') + (player.spellMastery ? player.level * 2 : 0);
         let spellDmg = 0;
         let spellColor = '#bd93f9';
         const sp = activeSpell;
-        if (sp === 'magic_missile') { spellDmg = 10 + Math.floor(Math.random() * 5) + spellBoostBonus + lvlBonus; }
+        if (sp === 'magic_missile') { spellDmg = spellDamage(10 + Math.floor(Math.random() * 5) + boost); }
         else if (sp === 'frost') {
             logMessage(`Frost Nova erupts!`, 'magic');
             for (let x = hx - 1; x <= hx + 1; x++) {
@@ -815,7 +775,7 @@ function executeTargetSpell() {
                         if (ent && !ent.isPlayer && ent.hp > 0) {
                             ent.speed = Math.max(2, ent.speed - 5);
                             if (afflictMonster(ent, 'paralyzedTimer', 5)) logMessage(`${ent.name} is frozen!`, 'magic');
-                            ent.hp -= (5 + spellBoostBonus + lvlBonus);
+                            ent.hp -= spellDamage(5 + boost);
                             spawnParticle(ent.x, ent.y, `-Frozen`, '#3498db');
                             if (ent.hp <= 0) handleMonsterDeath(ent);
                         }
@@ -828,7 +788,7 @@ function executeTargetSpell() {
             return;
         }
         else if (sp === 'lightning') {
-            spellDmg = 15 + Math.floor(Math.random() * 6) + spellBoostBonus + lvlBonus;
+            spellDmg = spellDamage(15 + Math.floor(Math.random() * 6) + boost);
             spellColor = '#f1c40f';
             const adjChain = entities.find(e => !e.isPlayer && e.hp > 0 && e !== hitEntity &&
                 Math.abs(e.x - hitEntity.x) <= 2 && Math.abs(e.y - hitEntity.y) <= 2);
@@ -840,16 +800,16 @@ function executeTargetSpell() {
                 if (adjChain.hp <= 0) handleMonsterDeath(adjChain);
             }
         }
-        else if (sp === 'slow_bolt')  { spellDmg = 5; hitEntity.speed = Math.max(2, hitEntity.speed - 4); logMessage(`${hitEntity.name} is slowed!`, 'magic'); spellColor = '#2ecc71'; }
+        else if (sp === 'slow_bolt')  { spellDmg = spellDamage(5); hitEntity.speed = Math.max(2, hitEntity.speed - 4); logMessage(`${hitEntity.name} is slowed!`, 'magic'); spellColor = '#2ecc71'; }
         else if (sp === 'drain_life') {
-            spellDmg = 12 + Math.floor(Math.random() * 5) + spellBoostBonus + lvlBonus;
+            spellDmg = spellDamage(12 + Math.floor(Math.random() * 5) + boost);
             player.hp = Math.min(player.maxHp, player.hp + Math.floor(spellDmg / 2));
             spawnParticle(player.x, player.y, `+${Math.floor(spellDmg/2)} HP`, '#2ecc71');
             spellColor = '#e74c3c';
         }
-        else if (sp === 'fire_bolt')  { spellDmg = 14 + Math.floor(Math.random() * 6) + spellBoostBonus + lvlBonus; spellColor = '#e67e22'; }
-        else if (sp === 'arcane_blast') { spellDmg = 20 + Math.floor(Math.random() * 10) + spellBoostBonus + lvlBonus; spellColor = '#9b59b6'; }
-        else { spellDmg = 10 + Math.floor(Math.random() * 5) + spellBoostBonus + lvlBonus; }
+        else if (sp === 'fire_bolt')  { spellDmg = spellDamage(14 + Math.floor(Math.random() * 6) + boost); spellColor = '#e67e22'; }
+        else if (sp === 'arcane_blast') { spellDmg = spellDamage(20 + Math.floor(Math.random() * 10) + boost); spellColor = '#9b59b6'; }
+        else { spellDmg = spellDamage(10 + Math.floor(Math.random() * 5) + boost); }
 
         if (hitEntity) {
             hitEntity.hp -= spellDmg;

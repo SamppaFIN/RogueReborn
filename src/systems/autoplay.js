@@ -412,16 +412,15 @@ function processAutoPlay() {
     if (gameState === 'TARGETING' || gameState === 'RANGED_TARGETING') {
         const target = getNearestMonster(player.x, player.y);
         if (target) {
-            window.targetX = target.x;
-            window.targetY = target.y; 
+            targetX = target.x;
+            targetY = target.y;
             if (gameState === 'TARGETING') {
                 window.executeTargetSpell();
             } else {
                 window.executeRangedAttack();
             }
         } else {
-            keys['Escape'] = true;
-            setTimeout(() => { keys['Escape'] = false; }, 10);
+            gameState = 'PLAYING';
         }
         return;
     }
@@ -433,10 +432,11 @@ function processAutoPlay() {
         if (Date.now() - window._levelUpOpenedTime < 300) return;
 
         // Class-aware stat allocation
-        const skillPointsEl = document.getElementById('ui-skill-points');
-        const remaining = skillPointsEl ? parseInt(skillPointsEl.textContent) : 0;
-        
-        if (remaining > 0) {
+        const passive = SKILL_TREES[player.class].skills.find(s => s.type === 'passive' && canLearnSkill(s));
+        if (passive) {
+            unlockSkill(passive.id);
+            console.log(`[Autoplay] Level Up: learned ${passive.name}`);
+        } else if (player.skillPoints > 0) {
             // Choose stat based on class for optimal builds
             let statChoice;
             if (player.class === 'Warrior') {
@@ -455,8 +455,7 @@ function processAutoPlay() {
                 console.log(`[Autoplay] Level Up: +1 ${statChoice.toUpperCase()} (${player.class} build)`);
             }
         } else {
-            const finishBtn = document.getElementById('btn-finish-levelup');
-            if (finishBtn && finishBtn.style.display !== 'none') finishBtn.click();
+            closeLevelUpModal();
         }
         return;
     } else {
@@ -711,8 +710,8 @@ function processAutoPlay() {
             // 1. Bow/crossbow — always use if available (for all classes now)
             if (hasBow) {
                 console.log(`[Autoplay] Ranged attack with bow at ${monster.name} (dist=${mDist})`);
-                window.targetX = monster.x;
-                window.targetY = monster.y;
+                targetX = monster.x;
+                targetY = monster.y;
                 window.executeRangedAttack();
                 return;
             }
@@ -722,7 +721,7 @@ function processAutoPlay() {
                 console.log(`[Autoplay] Mage casts Magic Missile at ${monster.name} (mana: ${player.mana})`);
                 // Simulate M-key press: fire a bolt for ATK + INT*2 damage
                 player.mana -= 5;
-                const dmg = Math.max(1, 4 + Math.floor((player.stats.int - 10) / 2) + Math.floor(Math.random() * 5));
+                const dmg = spellDamage(4 + Math.floor(Math.random() * 5));
                 monster.hp -= dmg;
                 spawnParticle(monster.x, monster.y, `-${dmg}`, '#3498db');
                 logMessage(`Magic Missile hits ${monster.name} for ${dmg}!`, 'magic');
@@ -741,8 +740,8 @@ function processAutoPlay() {
                     (i.charges || 0) > 0);
                 if (wandIdx >= 0) {
                     console.log(`[Autoplay] Wand attack on ${monster.name} (dist=${mDist})`);
-                    window.targetX = monster.x;
-                    window.targetY = monster.y;
+                    targetX = monster.x;
+                    targetY = monster.y;
                     window.useItem(wandIdx);
                     return;
                 }

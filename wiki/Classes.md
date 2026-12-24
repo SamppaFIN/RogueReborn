@@ -37,6 +37,33 @@ A swift, cunning combatant who strikes from the shadows.
 
 ---
 
+## 🌳 Skill Tree
+Open it with `K`, the sidebar button or the level-up window. Every level gives **1 skill point**, and quests give more. A point raises STR, INT or DEX, or buys a skill. Unspent points are kept.
+
+| Class | Skill | Key | Level | Cost | Cooldown | Effect |
+|---|---|---|---|---|---|---|
+| Warrior | War Cry | `E` | 3 | 1 | 40 | Enemies within 3 tiles: -3 Speed, -2 ATK for 15 turns. The shout can wake sleepers |
+| Warrior | Shield Wall | `C` | 5 | 2 | 60 | +6 DEF for 20 turns, but no walking. Use again to lower it |
+| Warrior | Toughness | — | 2 | 1 | — | +15 Max HP |
+| Warrior | Iron Skin | — | 4 | 1 | — | +2 DEF |
+| Warrior | Berserker Rage | — | 6 | 2 | — | +5 ATK below 25% HP |
+| Mage | Frost Armor | `E` | 3 | 1 | 50 | +4 DEF for 25 turns; melee attackers get -3 Speed for 10 turns |
+| Mage | Arcane Blast | `C` | 5 | 2 | 50 | 3-tile piercing beam: ATK×2 + Level×2 |
+| Mage | Mana Well | — | 2 | 1 | — | +20% damage from skills, spells, wands and scrolls |
+| Mage | Quick Cast | — | 4 | 1 | — | Skill cooldowns 30% shorter |
+| Mage | Arcane Shield | — | 6 | 2 | — | 15% chance to negate a monster attack |
+| Rogue | Poison Blade | `E` | 3 | 1 | 45 | The next 5 melee hits poison: 3 damage on each of the enemy's next 5 turns |
+| Rogue | Smoke Bomb | `C` | 5 | 2 | 50 | Hidden for 10 turns; enemies within 2 tiles are blinded |
+| Rogue | Nimble | — | 2 | 1 | — | +3 Speed |
+| Rogue | Treasure Sense | — | 4 | 1 | — | Gold found in the dungeon is doubled |
+| Rogue | Assassinate | — | 6 | 2 | — | Backstab does 3× damage instead of 2× |
+
+- Bosses are immune to being slowed, weakened and blinded, but not to Poison Blade.
+- `Q` is the class skill: Cleave / Fireball / Shadow Dash. At level 5 the Warrior's becomes Berserk and the Rogue's Vanish.
+- INT adds `(INT - 10) / 2` to the damage of all spells.
+
+---
+
 ## 📈 Leveling & XP
 - Experience is gained by killing monsters. XP scales with floor depth: `baseXP × (1 + floor × 0.2)`.
 - Every level grants **+5 Max HP**, **+1 ATK**, fully heals the player, and increases XP threshold by 1.8×.

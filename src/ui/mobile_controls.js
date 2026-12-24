@@ -89,6 +89,13 @@ function initMobileControls() {
         }
     });
 
+    // Skills learned in the skill tree (the buttons appear when learned, see updateUI)
+    for (const key of ['E', 'C']) {
+        handleAction('btn-skill-' + key.toLowerCase(), () => {
+            if (gameState === 'PLAYING') useSkill(key);
+        });
+    }
+
     // Autoplay toggle
     handleAction('btn-auto', () => {
         if (typeof window.toggleAutoPlay === 'function') window.toggleAutoPlay();
@@ -257,8 +264,7 @@ function initMobileControls() {
             return;
         }
 
-        const wep = player.equipment?.weapon;
-        const wepEffect = wep?.effect;
+        const wepEffect = player.equipment.ranged?.effect;
         const isRanged = (wepEffect === 'bow' || wepEffect === 'crossbow') && player.ammo > 0;
 
         if (isRanged && nearestDist <= 6 && typeof window.getLine === 'function' && typeof window.executeRangedAttack === 'function') {
@@ -270,8 +276,8 @@ function initMobileControls() {
                 }
             }
             if (clear) {
-                window.targetX = nearest.x;
-                window.targetY = nearest.y;
+                targetX = nearest.x;
+                targetY = nearest.y;
                 window.executeRangedAttack();
                 showFadeFeedback('btn-fire', 'FIRE!', '#e74c3c');
                 return;

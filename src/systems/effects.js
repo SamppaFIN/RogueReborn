@@ -7,7 +7,8 @@
 // --- Status timers ---
 
 /**
- * Every timed status of the player, in turns. Shown in the status HUD with `label`.
+ * Every timed status of the player, in turns. Shown in the status HUD with `label` and the turns left
+ * (or the value of the player field `shows`).
  * `manual` timers are counted down where their effect happens; the rest in tickStatusTimers().
  */
 const STATUS_TIMERS = [
@@ -22,6 +23,9 @@ const STATUS_TIMERS = [
     { timer: 'vanishTimer', label: '👤 HIDDEN', color: '#95a5a6', message: 'You emerge from the shadows.' },
     { timer: 'invisibleTimer', label: '👤 INVISIBLE', color: '#95a5a6', message: 'You become visible.' },
     { timer: 'hasteTimer', label: '💨 HASTE', color: '#66fcf1', message: 'Haste fades.', onEnd: () => { player.hasteBonus = 0; } },
+    { timer: 'shieldWallTimer', label: '🛡 SHIELD WALL', color: '#85c1e9', message: 'You lower your shield.' },
+    { timer: 'frostArmorTimer', label: '❄ FROST ARMOR', color: '#85c1e9', message: 'Your frost armor melts.' },
+    { timer: 'poisonBladeTimer', label: '☠ VENOM', shows: 'poisonBladeHits', color: '#2ecc71', message: 'The venom on your blade dries up.', onEnd: () => { player.poisonBladeHits = 0; } },
     { timer: 'heroismTimer', label: '⚔ HEROISM', color: '#e67e22', message: 'Heroism fades.' },
     { timer: 'blessTimer', label: '✨ BLESSED', color: '#f39c12', message: 'Blessing fades.' },
     { timer: 'runeProtectTimer', label: '🛡 RUNE', color: '#66fcf1', message: 'Rune of Protection fades.', onEnd: () => { player.runeProtectAmount = 0; } },
@@ -39,6 +43,11 @@ function tickStatusTimers() {
             if (status.onEnd) status.onEnd();
             if (status.message) logMessage(status.message, 'hint');
         }
+    }
+    // Slowed and weakened monsters recover on the player's clock, not at their own (slowed) pace
+    for (const e of entities) {
+        if (e.slowTimer > 0) e.slowTimer--;
+        if (e.weakTimer > 0) e.weakTimer--;
     }
 }
 
@@ -147,8 +156,13 @@ function confusedMove(action) {
     return { ...action, dx, dy };
 }
 
-/** Evasion, warding and runes against a monster's attack. Returns the damage that gets through. */
+/** Evasion, warding, shields and runes against a monster's attack. Returns the damage that gets through. */
 function reduceIncomingDamage(dmg, attacker) {
+    if (hasSkill('arcane_shield') && Math.random() < skillEffect('arcane_shield').chance) {
+        logMessage(`Your arcane shield stops ${attacker.name}'s attack!`, 'magic');
+        spawnParticle(player.x, player.y, 'SHIELDED!', '#9b59b6');
+        return 0;
+    }
     if (hasEquipEffect('evasion') && Math.random() < 0.15) {
         logMessage(`You dodge ${attacker.name}'s attack!`, 'magic');
         spawnParticle(player.x, player.y, 'DODGE!', '#85c1e9');
@@ -184,11 +198,21 @@ function revealPlayer() {
 
 // --- Monster status effects ---
 
-/** Bosses shrug off status effects. Returns whether the monster was affected. */
+/** Bosses shrug off status effects, except venom. Returns whether the monster was affected. */
 function afflictMonster(e, timer, turns) {
-    if (e.miniBoss || e.bossPhases || e.isTownNPC || e.isMerchant) return false;
+    if (e.isTownNPC || e.isMerchant) return false;
+    if ((e.miniBoss || e.bossPhases) && timer !== 'venomTimer') return false;
     e[timer] = Math.max(e[timer] || 0, turns);
     return true;
+}
+
+function monsterSpeed(e) {
+    const speed = e.speed || 10;
+    return e.slowTimer > 0 ? Math.max(2, speed - 3) : speed;
+}
+
+function monsterAtk(e) {
+    return e.weakTimer > 0 ? Math.max(1, e.atk - 2) : e.atk;
 }
 
 function visibleMonstersInSight() {
@@ -207,10 +231,12 @@ function monsterStep(e, step) {
 
 /** Runs before the normal monster AI. Returns true if a status effect decided this action. */
 function processMonsterStatus(e) {
-    if (e.poisonTimer > 0) {
-        e.poisonTimer--;
-        e.hp--;
-        spawnParticle(e.x, e.y, '-1 POISON', '#27ae60');
+    const poison = (e.poisonTimer > 0 ? 1 : 0) + (e.venomTimer > 0 ? skillEffect('poison_blade').poisonDamage : 0);
+    if (poison > 0) {
+        if (e.poisonTimer > 0) e.poisonTimer--;
+        if (e.venomTimer > 0) e.venomTimer--;
+        e.hp -= poison;
+        spawnParticle(e.x, e.y, `-${poison} POISON`, '#27ae60');
         if (e.hp <= 0) {
             handleMonsterDeath(e);
             return true;
@@ -255,7 +281,7 @@ var isResting = false;
 let restHp = 0; // HP on the previous resting turn
 
 function restingWouldHelp() {
-    return player.hp < player.maxHp || player.skillCooldown > 0 ||
+    return player.hp < player.maxHp || learnedActiveSkills().some(s => skillCooldownLeft(s) > 0) ||
         (player.mana !== undefined && player.mana < (player.maxMana || 0)) ||
         ['poisonTimer', 'confusedTimer', 'blindTimer'].some(t => player[t] > 0);
 }
@@ -320,6 +346,7 @@ const ITEM_EFFECTS = {
 
     restore_skill(item) {
         player.skillCooldown = 0;
+        player.skillCooldowns = {};
         if (player.mana !== undefined) player.mana = player.maxMana || 30;
         spawnParticle(player.x, player.y, 'MANA!', '#3498db');
         logMessage(`You drink ${getItemName(item)}. Your power returns!`, 'magic');
@@ -364,7 +391,7 @@ const ITEM_EFFECTS = {
         for (const e of [...entities]) {
             if (e.isPlayer || e.hp <= 0 || e.isTownNPC || e.isMerchant) continue;
             if (Math.max(Math.abs(e.x - player.x), Math.abs(e.y - player.y)) > 5) continue;
-            const dmg = 15 + currentFloor + Math.floor(Math.random() * 11);
+            const dmg = spellDamage(15 + currentFloor + Math.floor(Math.random() * 11));
             e.hp -= dmg;
             spawnParticle(e.x, e.y, `-${dmg}`, '#d35400');
             if (e.hp <= 0) handleMonsterDeath(e);

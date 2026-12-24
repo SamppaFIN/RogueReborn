@@ -568,7 +568,7 @@ function runLogicalTick() {
         if (gameState !== 'PLAYING') return; // Gas or a hazard can kill
         for (let e of entities) {
             if (!e.isPlayer && e.hp > 0 && e.blocksMovement) {
-                e.energy = Math.min(200, e.energy + (e.speed || 10));
+                e.energy = Math.min(200, e.energy + monsterSpeed(e));
             }
         }
 
@@ -673,6 +673,9 @@ function advancePlayerTurns(energyGained) {
 function processPlayerTimedEffects() {
     // Skill Cooldowns
     if (player.skillCooldown > 0) player.skillCooldown--;
+    for (const id in player.skillCooldowns || {}) {
+        if (player.skillCooldowns[id] > 0) player.skillCooldowns[id]--;
+    }
 
     // Standard Statuses
     if (player.poisonTimer > 0) {

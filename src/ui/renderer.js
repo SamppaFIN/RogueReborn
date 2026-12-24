@@ -93,14 +93,17 @@ function updateUI() {
     const statusEl = document.getElementById('ui-status');
     if (statusEl) {
         const statuses = [];
-        for (const { timer, label, color } of STATUS_TIMERS) {
-            if (label && player[timer] > 0) statuses.push(`<span style="color:${color}">${label}(${player[timer]})</span>`);
+        for (const { timer, label, color, shows } of STATUS_TIMERS) {
+            if (label && player[timer] > 0) statuses.push(`<span style="color:${color}">${label}(${player[shows || timer]})</span>`);
         }
+        if (isBerserkerRaging()) statuses.push('<span style="color:#e74c3c">💢 RAGE</span>');
         
-        // Phase V: Q Skill Cooldown tracking
-        let skillName = (player.class === 'Warrior') ? 'Cleave' : (player.class === 'Rogue') ? 'Dash' : 'Fireball';
-        let skillReady = (player.skillCooldown && player.skillCooldown > 0) ? `<span style="color:#e74c3c">Cd: ${player.skillCooldown}</span>` : `<span style="color:#66fcf1">Rdy</span>`;
-        statuses.push(`<span style="color:#bd93f9; border: 1px solid #333; padding: 2px;">[Q] ${skillName} (${skillReady})</span>`);
+        // Phase V: Skill Cooldown tracking
+        for (const skill of learnedActiveSkills()) {
+            const wait = skillCooldownLeft(skill);
+            const ready = wait > 0 ? `<span style="color:#e74c3c">Cd: ${wait}</span>` : `<span style="color:#66fcf1">Rdy</span>`;
+            statuses.push(`<span style="color:#bd93f9; border: 1px solid #333; padding: 2px; white-space: nowrap;">[${skill.key}] ${skillName(skill)} (${ready})</span>`);
+        }
 
         // TomeNet-inspired Hunger Display
         if (typeof player.food !== 'undefined') {
@@ -201,6 +204,16 @@ function updateUI() {
             mobileActions.classList.remove('mobile-hidden');
         } else {
             mobileActions.classList.add('mobile-hidden');
+        }
+    }
+    for (const [id, key] of [['btn-skill-e', 'E'], ['btn-skill-c', 'C']]) {
+        const skill = learnedActiveSkills().find(s => s.key === key);
+        const btn = document.getElementById(id);
+        if (!btn) continue;
+        btn.style.display = skill ? '' : 'none';
+        if (skill) {
+            if (btn.innerText !== skill.icon) btn.innerText = skill.icon;
+            btn.style.opacity = skillCooldownLeft(skill) > 0 ? 0.4 : 1;
         }
     }
     // Use centralized helper for d-pad (handles inline style + class)

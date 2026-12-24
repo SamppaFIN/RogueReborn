@@ -73,6 +73,24 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
         return;
     }
 
+    if (action.type === 'search') {
+        let found = false;
+        for (const [dx, dy] of ALL_DIRECTIONS) {
+            const x = entity.x + dx, y = entity.y + dy;
+            const tile = map[x] && map[x][y];
+            if (!tile || (tile.type !== 'secret_wall' && !tile.secret)) continue;
+            Object.assign(tile, { type: 'floor', char: CHARS.FLOOR, secret: false });
+            logMessage(tile.secretCache ? 'You find a secret cache!' : 'You find a secret passageway!', 'magic');
+            spawnParticle(entity.x, entity.y, 'SECRET!', '#f1c40f');
+            if (tile.secretCache) spawnRandomItemAt(x, y);
+            found = true;
+        }
+        if (found) computeFOV();
+        else logMessage('You search but find nothing.', 'hint');
+        entity.energy -= energyCost;
+        return;
+    }
+
     if (action.type === 'move') {
         if (entity === player && !action.isSliding) {
             if (blockedByParalysis()) return;
@@ -81,6 +99,7 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
         }
         const tx = entity.x + action.dx;
         const ty = entity.y + action.dy;
+        if (entity === player && !action.isSliding && heldByShieldWall(tx, ty)) return;
 
         if (tx < 0 || tx >= MAP_WIDTH || ty < 0 || ty >= MAP_HEIGHT) {
             isAutoRunning = false;
@@ -483,8 +502,9 @@ function collectItems(x, y) {
         }
 
         if (item.type === 'gold') {
-            player.gold += item.amount;
-            logMessage(`You pick up ${item.amount} gold.`, 'pickup');
+            const found = goldFound(item.amount);
+            player.gold += found;
+            logMessage(`You pick up ${found} gold.`, 'pickup');
         } else if (item.effect === 'lore_note') {
             // Phase XI: Scattered Notes — give a random lore fragment
             if (typeof RANDOM_LORE_POOL !== 'undefined' && RANDOM_LORE_POOL.length > 0) {
@@ -530,6 +550,7 @@ function getEffectiveAtk() {
     if (player.berserkTimer > 0) base += 10;
     // #VIII Combat Surge
     if (player.combatSurgeTimer > 0) base += 2;
+    if (isBerserkerRaging()) base += skillEffect('berserker').atkBonus;
     return base;
 }
 
@@ -538,6 +559,9 @@ function getEffectiveDef() {
     // Status buffs
     if (player.heroismTimer > 0) base += (player.heroismDef || 0);
     if (player.blessTimer > 0) base += (player.blessDef || 0);
+
+    if (player.shieldWallTimer > 0) base += skillEffect('shield_wall').defBonus;
+    if (player.frostArmorTimer > 0) base += skillEffect('frost_armor').defBonus;
 
     // #37 Set Bonuses (Sun Set: 3 pieces = +5 DEF)
     if (equippedItems().filter(i => i.set === 'Sun').length >= 3) base += 5;
@@ -559,7 +583,7 @@ function getEffectiveSpeed() {
 }
 
 function combat(attacker, defender) {
-    let atkPower = attacker.isPlayer ? getEffectiveAtk() : attacker.atk;
+    let atkPower = attacker.isPlayer ? getEffectiveAtk() : monsterAtk(attacker);
     let defPower = defender.isPlayer ? getEffectiveDef() : defender.def;
 
     // If monster is disarmed, reduce its attack
@@ -635,9 +659,10 @@ function combat(attacker, defender) {
         spawnParticle(defender.x, defender.y, `+${extra} ${weaponElement.toUpperCase()}`, '#e67e22');
     }
 
-    // #VIII Rogue Backstab — double damage on a monster that has not noticed the player
+    // #VIII Rogue Backstab — extra damage on a monster that has not noticed the player
     const isBackstab = attacker.isPlayer && player.backstab && (defender.sleeping || isPlayerHidden());
-    if (isBackstab) dmg *= 2;
+    const backstabMultiplier = hasSkill('assassinate') ? skillEffect('assassinate').multiplier : 2;
+    if (isBackstab) dmg *= backstabMultiplier;
 
     if (defender.isPlayer) {
         player.lastAttackedBy = attacker;
@@ -772,7 +797,7 @@ function combat(attacker, defender) {
     if (attacker.isPlayer) {
         if (isBackstab) {
             spawnParticle(defender.x, defender.y, 'BACKSTAB!', '#e67e22');
-            logMessage(`Backstab! Double damage!`, 'magic');
+            logMessage(`Backstab! ${backstabMultiplier}× damage!`, 'magic');
         }
         if (isCrit) spawnParticle(defender.x, defender.y, `CRIT x${critMultiplier.toFixed(1)} ${dmg}`, '#f1c40f');
         else if (dmg > atkPower + 5) spawnParticle(defender.x, defender.y, `CRIT ${dmg}`, '#f1c40f');
@@ -833,6 +858,10 @@ function combat(attacker, defender) {
         } else if (poisonPlayer(20)) logMessage(`You are poisoned!`, 'damage');
     }
 
+    // Skill tree: Poison Blade and Frost Armor
+    if (attacker.isPlayer) strikeWithVenom(defender);
+    else if (defender.isPlayer) chillAttacker(attacker);
+
     // Amulet of Thorns
     if (defender.isPlayer && attacker.hp > 0 && hasEquipEffect('thorns')) {
         const thorns = Math.max(1, Math.floor(dmg * 0.3));
@@ -873,7 +902,7 @@ function executeBreathAttack(attacker) {
 
         // Check if player or entity at target
         if (t.x === player.x && t.y === player.y) {
-            let dmg = Math.floor(attacker.atk * 1.5) - getEffectiveDef();
+            let dmg = Math.floor(monsterAtk(attacker) * 1.5) - getEffectiveDef();
             if (dmg < 5) dmg = 5; // Minimum breath damage
             
             // Resist checks
@@ -923,7 +952,7 @@ function executeMonsterRangedAttack(attacker) {
     }
 
     setTimeout(() => {
-        let atkPower = attacker.atk;
+        let atkPower = monsterAtk(attacker);
         let defPower = getEffectiveDef();
 
         let dmg = Math.max(1, atkPower - defPower + (Math.floor(Math.random() * 3) - 1));
@@ -1070,7 +1099,7 @@ function handleMonsterDeath(defender) {
 
     defender.name = `${defender.name} remains`;
 
-    if (Math.random() > 0.6) player.gold += 5 * (currentFloor || 1);
+    if (Math.random() > 0.6) player.gold += goldFound(5 * (currentFloor || 1));
 
     // XP logic (inline — addXp was lost during refactoring)
     let gainedXp = defender.baseXP || 5;
@@ -1081,25 +1110,7 @@ function handleMonsterDeath(defender) {
     spawnParticle(defender.x, defender.y, `+${gainedXp} XP`, '#2ecc71');
 
     if (player.xp >= player.nextXp) {
-        player.level++;
-        player.maxHp += 5;
-        player.hp = player.maxHp;
-        player.atk += 1;
-        player.skillPoints = (player.skillPoints || 0) + 1;
-        player.nextXp = Math.floor(player.nextXp * 1.8);
-        logMessage(`LEVEL UP! You are now level ${player.level}.`, 'magic');
-        spawnParticle(player.x, player.y, 'LEVEL UP!', '#f1c40f');
-        // Class perks at level 3 & 5
-        if (player.level === 3) {
-            if (player.class === 'Warrior') { player.def += 1; logMessage('Warrior Level 3 Perk: +1 Defense!', 'kill'); }
-            if (player.class === 'Mage')    { player.maxHp += 5; player.hp += 5; logMessage('Mage Level 3 Perk: +5 Max HP!', 'kill'); }
-            if (player.class === 'Rogue')   { player.speed += 2; logMessage('Rogue Level 3 Perk: +2 Speed!', 'kill'); }
-        }
-        if (player.level === 5) {
-            if (player.class === 'Warrior') { player.atk += 2; logMessage('Warrior Level 5 Perk: +2 Attack!', 'kill'); }
-            if (player.class === 'Mage')    { if (player.equipment.armor) player.equipment.armor.spellBoost = (player.equipment.armor.spellBoost||0)+3; logMessage('Mage Level 5 Perk: +3 SpellBoost!', 'kill'); }
-            if (player.class === 'Rogue')   { player.atk += 1; player.def += 1; logMessage('Rogue Level 5 Perk: +1 Atk, +1 Def!', 'kill'); }
-        }
+        gainLevels();
         if (typeof openLevelUpModal === 'function') openLevelUpModal();
     } else {
         player.hp = Math.min(player.maxHp, player.hp + 2);
@@ -1157,11 +1168,9 @@ function handleMonsterDeath(defender) {
     }
 }
 
-// Global wrapper for tests and console
-window.addXp = function(gainedXp) {
-    player.xp += gainedXp;
-    logMessage(`Gained ${gainedXp} XP.`);
-    if (player.xp >= player.nextXp) {
+/** Raises the player's level until the XP is used up. Kills and quest rewards both come here. */
+function gainLevels() {
+    while (player.xp >= player.nextXp) {
         player.level++;
         player.maxHp += 5;
         player.hp = player.maxHp;
@@ -1169,12 +1178,31 @@ window.addXp = function(gainedXp) {
         player.skillPoints = (player.skillPoints || 0) + 1;
         player.nextXp = Math.floor(player.nextXp * 1.8);
         logMessage(`LEVEL UP! You are now level ${player.level}.`, 'magic');
+        spawnParticle(player.x, player.y, 'LEVEL UP!', '#f1c40f');
+        // Class perks at level 3 & 5
+        if (player.level === 3) {
+            if (player.class === 'Warrior') { player.def += 1; logMessage('Warrior Level 3 Perk: +1 Defense!', 'kill'); }
+            if (player.class === 'Mage')    { player.maxHp += 5; player.hp += 5; logMessage('Mage Level 3 Perk: +5 Max HP!', 'kill'); }
+            if (player.class === 'Rogue')   { player.speed += 2; logMessage('Rogue Level 3 Perk: +2 Speed!', 'kill'); }
+        }
+        if (player.level === 5) {
+            if (player.class === 'Warrior') { player.atk += 2; logMessage('Warrior Level 5 Perk: +2 Attack!', 'kill'); }
+            if (player.class === 'Mage')    { if (player.equipment.armor) player.equipment.armor.spellBoost = (player.equipment.armor.spellBoost||0)+3; logMessage('Mage Level 5 Perk: +3 SpellBoost!', 'kill'); }
+            if (player.class === 'Rogue')   { player.atk += 1; player.def += 1; logMessage('Rogue Level 5 Perk: +1 Atk, +1 Def!', 'kill'); }
+        }
+    }
+}
+
+// Global wrapper for tests and console
+window.addXp = function(gainedXp) {
+    player.xp += gainedXp;
+    logMessage(`Gained ${gainedXp} XP.`);
+    if (player.xp >= player.nextXp) {
+        gainLevels();
         if (typeof openLevelUpModal === 'function') openLevelUpModal();
     }
     updateUI();
 };
-
-
 
 // === useItem + dropItem (appended) ===
 
@@ -1435,7 +1463,7 @@ function useItem(index) {
                 if (map[line[i].x][line[i].y].type === 'wall') { blocked = true; break; }
             }
             if (!blocked) {
-                const dmg = 12 + Math.floor(Math.random() * 8);
+                const dmg = spellDamage(12 + Math.floor(Math.random() * 8));
                 spawnParticle(targetX, targetY, '-' + dmg + ' FIRE', '#e74c3c');
                 nearest.hp -= dmg;
                 logMessage("You zap " + getItemName(item) + "! Fire engulfs " + nearest.name + "!", 'magic');
@@ -1463,7 +1491,7 @@ function useItem(index) {
                 if (map[line[i].x][line[i].y].type === 'wall') { blocked = true; break; }
             }
             if (!blocked) {
-                const dmg = 8 + Math.floor(Math.random() * 6);
+                const dmg = spellDamage(8 + Math.floor(Math.random() * 6));
                 spawnParticle(targetX, targetY, '-' + dmg + ' ICE', '#3498db');
                 nearest.hp -= dmg;
                 nearest.speed = Math.max(2, nearest.speed - 3);
@@ -1486,7 +1514,7 @@ function useItem(index) {
         const nearest = getNearestMonster(player.x, player.y);
         if (nearest) {
             targetX = nearest.x; targetY = nearest.y;
-            const dmg = 15 + Math.floor(Math.random() * 10);
+            const dmg = spellDamage(15 + Math.floor(Math.random() * 10));
             spawnParticle(targetX, targetY, '-' + dmg + ' ZAP', '#f1c40f');
             nearest.hp -= dmg;
             logMessage("Lightning arcs from " + getItemName(item) + " to " + nearest.name + "!", 'magic');
@@ -1813,7 +1841,7 @@ if (item.type === 'ammo') {
             if (!e.isPlayer && e.hp > 0) {
                 const d = Math.abs(e.x - player.x) + Math.abs(e.y - player.y);
                 if (d <= 3) {
-                    const dmg = Math.floor((4 - d) * (8 + Math.floor(Math.random() * 6)));
+                    const dmg = spellDamage((4 - d) * (8 + Math.floor(Math.random() * 6)));
                     e.hp -= dmg;
                     spawnParticle(e.x, e.y, `-${dmg} FIRE`, '#e67e22');
                     if (e.hp <= 0) { handleMonsterDeath(e); aoeKills++; }
@@ -1829,7 +1857,7 @@ if (item.type === 'ammo') {
             if (!e.isPlayer && e.hp > 0) {
                 const d = Math.abs(e.x - player.x) + Math.abs(e.y - player.y);
                 if (d <= 2) {
-                    const dmg = 8 + Math.floor(Math.random() * 5);
+                    const dmg = spellDamage(8 + Math.floor(Math.random() * 5));
                     e.hp -= dmg;
                     e.speed = Math.max(1, e.speed - 4);
                     spawnParticle(e.x, e.y, 'FROZEN!', '#3498db');

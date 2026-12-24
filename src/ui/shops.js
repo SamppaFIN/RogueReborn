@@ -74,6 +74,9 @@ window.startGame = function (className) {
         player.killCount = 0;     // track total kills for perks
         player.killsByType = {};  // Phase IV: track kills per species for AI reputation
         player.combatSurgeTimer = 0; // Warrior perk
+        player.unlockedSkills = [];
+        player.skillCooldowns = {};
+        player.skillPoints = 0;
         player.inventory = [];    // FIX: Clear inventory on start to avoid duplication
         player.equipment = { weapon: null, ranged: null, armor: null, helm: null, ring: null, amulet: null, offhand: null };
         player.ammo = 0;
@@ -99,7 +102,7 @@ window.startGame = function (className) {
         player.equipment.weapon = sword;
         player.equipment.armor = armor;
 
-        logMessage("Warrior Perk: Combat Surge every 5 kills (+2 Atk, 20 ticks)", 'magic');
+        logMessage("Warrior Perk: Combat Surge every 5 kills (+2 Atk, 20 turns)", 'magic');
     } else if (className === 'Mage') {
         player.maxHp = 25; player.hp = 25; player.atk = 4; player.def = 2; player.speed = 22;
         player.spellMastery = true; // Spells scale with level
@@ -172,7 +175,7 @@ window.startGame = function (className) {
     if (typeof initQuestSystem === 'function') initQuestSystem();
     computeFOV();
     updateUI();
-    logMessage("Welcome to Autonomous Rogue. [J]ournal [K]ills [I]nventory [Q]Skill", "hint");
+    logMessage("Welcome to Autonomous Rogue. [J]ournal [K] Skill tree [I]nventory [Q] Class skill", "hint");
 };
 
 window.showGameOverModal = function (killerName) {
@@ -264,7 +267,8 @@ window.closeAllModals = function () {
         'shopModal', 'innkeeperModal', 'blacksmithModal', 'wizardModal',
         'bankModal', 'inventoryModal', 'alchemistModal', 'trainerModal',
         'cartographerModal', 'guildhallModal', 'stashModal', 'deathModal',
-        'useModal', 'dropModal', 'historyModal', 'itemModal'
+        'useModal', 'dropModal', 'historyModal', 'itemModal', 'levelUpModal', 'bestiaryModal',
+        'loreModal', 'relicAltarModal', 'victoryModal', 'skillModal', 'questModal'
     ];
     modals.forEach(id => {
         const el = document.getElementById(id);
@@ -1266,35 +1270,26 @@ window.modalIdentifyItem = function () {
 // --- Level Up Modal ---
 window.openLevelUpModal = function() {
     gameState = 'LEVEL_UP';
-    const modal = document.getElementById('levelUpModal');
-    if (modal) {
-        modal.classList.add('active');
-        document.getElementById('ui-skill-points').innerText = player.skillPoints;
-        document.getElementById('btn-finish-levelup').style.display = player.skillPoints === 0 ? 'block' : 'none';
-    }
+    document.getElementById('levelUpModal').classList.add('active');
+    document.getElementById('ui-skill-points').innerText = player.skillPoints;
 };
 
+/** Raises an attribute, from the level-up window or the skill tree. */
 window.spendSkillPoint = function(stat) {
-    if (player.skillPoints > 0) {
-        player.skillPoints--;
-        if (stat === 'str') player.stats.str++;
-        else if (stat === 'int') player.stats.int++;
-        else if (stat === 'dex') player.stats.dex++;
-        
-        logMessage(`Increased ${stat.toUpperCase()} to ${player.stats[stat]}!`, 'magic');
-        
-        document.getElementById('ui-skill-points').innerText = player.skillPoints;
-        if (player.skillPoints === 0) {
-            if (typeof window.closeLevelUpModal === 'function') window.closeLevelUpModal();
-            else if (typeof closeLevelUpModal === 'function') closeLevelUpModal();
-        }
-        updateUI();
-    }
+    if (!(player.skillPoints > 0)) return;
+    player.skillPoints--;
+    player.stats[stat]++;
+    logMessage(`Increased ${stat.toUpperCase()} to ${player.stats[stat]}!`, 'magic');
+    updateUI();
+
+    if (gameState === 'SKILL_MENU') openSkillMenu();
+    else if (player.skillPoints === 0) closeLevelUpModal();
+    else document.getElementById('ui-skill-points').innerText = player.skillPoints;
 };
 
+/** Unspent points stay with the player for the skill tree. */
 window.closeLevelUpModal = function() {
-    const modal = document.getElementById('levelUpModal');
-    if (modal) modal.classList.remove('active');
+    document.getElementById('levelUpModal').classList.remove('active');
     gameState = 'PLAYING';
     updateUI();
 };

@@ -13,7 +13,7 @@ A fully-featured, turn-based HTML5 roguelike game built from the ground up, feat
 - **Procedurally Generated Levels**: Rooms, corridors, and twisting caves.
 - **Magical Vaults**: Deep in the dungeon (Floor 3+), find purple-walled vaults guarded by **Elite Vault Guards**. These contain specialized merchants or gambler dens but require a **Dungeon Key** to enter.
 - **Mimics & Traps**: Beware of "Gold Piles" or items that come alive! Mimics hide in plain sight starting from Floor 3.
-- **Hazards & Secrets**: Steer clear of dart/poison traps and lava fields. Find secret walls to uncover hidden caches of items (`S` key to search).
+- **Hazards & Secrets**: Steer clear of dart/poison traps and lava fields. Find secret walls to uncover hidden caches of items (`Z` key to search).
 - **The Endless Abyss**: After floor 10, the dungeon transforms into an infinite, continuously scaling abyss where multiple mini-bosses and elite monsters roam together.
 
 **Classes & Mechanics**
@@ -31,25 +31,28 @@ A fully-featured, turn-based HTML5 roguelike game built from the ground up, feat
 - **5-Stage Main Arc**: Uncover the mystery of the Balrog through a chain of quests: Whispers in the Dark → The King's Fragment → The Sealed Vault → The Dragon Guardian → The Sleeper Awakens.
 - **Side Quests**: Town NPCs offer dynamic side missions including bounty hunts, vault raids, and exploration goals.
 - **Lore Altars**: Discover ancient altars (`&`) in the dungeon that reveal fragments of the world's history.
-- **Skill Trees**: Each class has a unique skill tree with 3 active and 3 passive skills. Earn Skill Points from quests and leveling.
+- **Skill Trees**: Each class has a unique skill tree with 3 active and 3 passive skills. Earn Skill Points from quests and leveling, and spend them on skills or on STR, INT and DEX.
 
 ## 🕹️ Controls
 
 | Interaction | Key |
 |---|---|
-| **Movement** | `Arrow Keys`, `Numpad`, or `W`,`A`,`S`,`D` |
+| **Movement** | `Arrow Keys`, `Numpad` (diagonals too, with or without NumLock), or `W`,`A`,`S`,`D` |
 | **Auto-Run** | `Shift` + `Direction` |
 | **Attack** | Bump into enemies |
 | **Reach Attack** | `T` (requires Spear/Halberd equipped) |
 | **Ranged Attack** | `F` (requires Bow/Crossbow equipped) |
 | **Inventory** | `I` |
-| **Use Items** | `1`-`9` |
+| **Use Items** | `1`-`9` on the number row (not the numpad), or `U` for the full list |
+| **Skills** | `Q` class skill, `E` and `C` skills learned in the skill tree |
+| **Aiming** | Movement keys, then `F` or `Enter`; `Esc` cancels |
+| **Wait** | `.` or numpad `5` (attacks an adjacent enemy) |
 | **Rest** | `R` (until recovered or disturbed; costs food). On touch screens `W` |
-| **Search Walls**| `S` (searches adjacent tiles for secrets) |
-| **Stairs** | `<` (Up) / `>` (Down) |
+| **Search Walls**| `Z` (searches adjacent tiles for secrets, takes a turn) |
+| **Stairs** | `<` (Up) / `>` (Down), or `Enter` |
 | **Recall** | Use Scroll (Town <-> Deepest Floor) |
 | **Quest Journal** | `J` |
-| **Skill Menu** | `K` |
+| **Skill Tree** | `K` |
 | **Save/Load** | `F5` / `F9` |
 
 ## 🚀 Running the Game Locally

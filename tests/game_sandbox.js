@@ -91,7 +91,7 @@ function loadGame(storage = new Map()) {
         run: code => vm.runInContext(code, sandbox),
         // Values cross the VM boundary as plain data
         get: code => JSON.parse(vm.runInContext(`JSON.stringify(${code}) ?? 'null'`, sandbox)),
-        fire: type => (listeners[type] || []).forEach(fn => fn({ type })),
+        fire: (type, event = {}) => (listeners[type] || []).forEach(fn => fn({ type, preventDefault() {}, ...event })),
         elements, storage
     };
 }

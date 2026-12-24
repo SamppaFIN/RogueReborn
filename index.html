@@ -474,6 +474,8 @@
             }
 
             #mobile-actions {
+                display: grid;
+                grid-template-columns: repeat(2, auto);
                 bottom: 10px;
                 right: 10px;
                 gap: 8px;
@@ -606,6 +608,8 @@
                 <div class="mobile-btn action-btn" id="btn-fire">FIRE</div>
                 <div class="mobile-btn action-btn" id="btn-inv">🎒</div>
                 <div class="mobile-btn action-btn" id="btn-skill">⚡</div>
+                <div class="mobile-btn action-btn" id="btn-skill-e" style="display: none;"></div>
+                <div class="mobile-btn action-btn" id="btn-skill-c" style="display: none;"></div>
                 <div class="mobile-btn action-btn" id="btn-auto">🤖</div>
             </div>
         </div>
@@ -699,14 +703,17 @@
             </div>
 
             <div class="hint">
-                [Arrow/WASD/Numpad] Move/Attack<br>
+                [Arrows/WASD/Numpad] Move/Attack<br>
                 [Shift + Dir] Auto-run<br>
-                [1-9] Use/Equip item from Inv<br>
-                [R] Rest until recovered<br>
+                [1-9] Use item (number row)<br>
+                [Q/E/C] Skills, [K] Skill tree<br>
+                [.] Wait, [R] Rest until recovered<br>
+                [Z] Search for secret walls<br>
                 [P] Toggle Autoplay
             </div>
             
             <button class="btn" id="btn-autoplay" onclick="toggleAutoPlay()" style="margin-top: 10px; font-size: 0.9em; padding: 10px; border-color: #f1c40f; color: #f1c40f;">AUTOPLAY: OFF</button>
+            <button class="btn" id="btn-skill-tree" onclick="openSkillMenu()" style="margin-top: 5px; font-size: 0.9em; padding: 10px; border-color: #bd93f9; color: #bd93f9; display: block; width: 100%;">⚡ SKILL TREE [K]</button>
             <button class="btn" id="btn-bestiary" onclick="openBestiary()" style="margin-top: 5px; font-size: 0.9em; padding: 10px; border-color: #e74c3c; color: #e74c3c; display: block; width: 100%;">📖 BESTIARY [B]</button>
         </div>
     </div>
@@ -747,6 +754,7 @@
             <h2 style="color: #f1c40f; text-shadow: 0 0 20px rgba(241, 196, 15, 0.5);">VICTORY!</h2>
             <p>You have defeated the Balrog and conquered the dungeon.</p>
             <p><strong>The Conclave is impressed.</strong></p>
+            <button class="btn" style="margin-top: 20px;" onclick="closeAllModals()">Continue [Esc]</button>
             <button class="btn" style="margin-top: 20px;" onclick="location.reload()">Play Again</button>
         </div>
     </div>
@@ -754,13 +762,16 @@
     <div id="levelUpModal" class="modal">
         <div class="modal-content">
             <h2 style="color: #f1c40f; text-shadow: 0 0 20px rgba(241, 196, 15, 0.5);">LEVEL UP!</h2>
-            <p>You have <span id="ui-skill-points" style="color: #f1c40f; font-weight: bold;">3</span> skill points to spend.</p>
+            <p>Skill points: <span id="ui-skill-points" style="color: #f1c40f; font-weight: bold;">3</span>. Raise an attribute, learn a skill, or save the points for later.</p>
             <div style="display: flex; gap: 10px; justify-content: center; margin-top: 20px;">
                 <button class="btn" onclick="spendSkillPoint('str')">STR<br><span style="font-size:0.6em">+ATK Bonus</span></button>
                 <button class="btn" onclick="spendSkillPoint('int')">INT<br><span style="font-size:0.6em">+Spell Power</span></button>
                 <button class="btn" onclick="spendSkillPoint('dex')">DEX<br><span style="font-size:0.6em">+DEF Bonus</span></button>
             </div>
-            <button class="btn" id="btn-finish-levelup" style="margin-top: 20px; display: none;" onclick="closeLevelUpModal()">Done</button>
+            <div style="display: flex; gap: 10px; justify-content: center; margin-top: 20px;">
+                <button class="btn" onclick="openSkillMenu()">Skill Tree [K]</button>
+                <button class="btn" onclick="closeLevelUpModal()">Save for later [Esc]</button>
+            </div>
         </div>
     </div>
 
@@ -1175,21 +1186,21 @@
     <script src="src/data/items.js?v=4"></script>
     <script src="src/data/quest_db.js?v=2"></script>
     <script src="src/data/lore.js?v=2"></script>
-    <script src="src/data/skill_trees.js?v=2"></script>
-    <script src="src/ui/shops.js?v=8"></script>
-    <script src="src/ui/renderer.js?v=6"></script>
-    <script src="src/systems/combat.js?v=8"></script>
-    <script src="src/systems/effects.js?v=1"></script>
-    <script src="src/systems/skills.js?v=3"></script>
-    <script src="src/systems/quests.js?v=2"></script>
+    <script src="src/data/skill_trees.js?v=3"></script>
+    <script src="src/ui/shops.js?v=9"></script>
+    <script src="src/ui/renderer.js?v=7"></script>
+    <script src="src/systems/combat.js?v=9"></script>
+    <script src="src/systems/effects.js?v=2"></script>
+    <script src="src/systems/skills.js?v=4"></script>
+    <script src="src/systems/quests.js?v=3"></script>
     <script src="src/systems/ai.js?v=5"></script>
     <script src="src/world/vaults.js?v=2"></script>
     <script src="src/world/generation.js?v=7"></script>
-    <script src="src/systems/autoplay.js?v=2"></script>
-    <script src="src/ui/mobile_controls.js?v=2"></script>
+    <script src="src/systems/autoplay.js?v=3"></script>
+    <script src="src/ui/mobile_controls.js?v=3"></script>
     <script src="src/systems/save.js?v=2"></script>
-    <script src="engine.js?v=15"></script>
-    <script src="src/ui/input.js?v=4"></script>
+    <script src="engine.js?v=16"></script>
+    <script src="src/ui/input.js?v=5"></script>
     <script>
         window.mobileControlsVisible = true; // Global state for persistence
 
