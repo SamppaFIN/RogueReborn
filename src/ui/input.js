@@ -789,20 +789,12 @@ function executeTargetSpell() {
         if (sp === 'magic_missile') { spellDmg = spellDamage(10 + Math.floor(Math.random() * 5) + boost); }
         else if (sp === 'frost') {
             logMessage(`Frost Nova erupts!`, 'magic');
-            for (let x = hx - 1; x <= hx + 1; x++) {
-                for (let y = hy - 1; y <= hy + 1; y++) {
-                    if (x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT) {
-                        spawnParticle(x, y, '*', '#3498db');
-                        let ent = getEntityAt(x, y);
-                        if (ent && !ent.isPlayer && ent.hp > 0) {
-                            ent.speed = Math.max(2, ent.speed - 5);
-                            if (afflictMonster(ent, 'paralyzedTimer', 5)) logMessage(`${ent.name} is frozen!`, 'magic');
-                            ent.hp -= spellDamage(5 + boost);
-                            spawnParticle(ent.x, ent.y, `-Frozen`, '#3498db');
-                            if (ent.hp <= 0) handleMonsterDeath(ent);
-                        }
-                    }
-                }
+            for (const ent of monstersNear(hx, hy, 1)) {
+                ent.speed = Math.max(2, ent.speed - 5);
+                if (afflictMonster(ent, 'paralyzedTimer', 5)) logMessage(`${ent.name} is frozen!`, 'magic');
+                ent.hp -= spellDamage(5 + boost);
+                spawnParticle(ent.x, ent.y, `-Frozen`, '#3498db');
+                if (ent.hp <= 0) handleMonsterDeath(ent);
             }
             // Frost handles its own damage — skip single-target damage below
             player.energy -= ENERGY_THRESHOLD;

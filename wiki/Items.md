@@ -72,6 +72,8 @@ Rogue Reborn features **96 items** across weapons, armor, shields, rings, amulet
 | Ring of Speed | 5 | +3 Speed | 400g |
 | Ring of Power | 6 | +3 ATK | 500g |
 | Ring of Evasion | 4 | 15% chance to dodge an attack | 300g |
+| Ring of Earth Resist | 4 | No damage from dart traps and trapdoors | 200g |
+| Ring of Wind Resist | 5 | Halves damage from arrows | 250g |
 | Ring of Poison / Paralysis Resist | 3 / 5 | Immune to poisoning / paralysis | 180g / 300g |
 
 ## 📿 Amulets (`"`)

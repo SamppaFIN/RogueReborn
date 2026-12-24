@@ -418,9 +418,7 @@ const ITEM_EFFECTS = {
     earthquake(item) {
         logMessage(`You read ${getItemName(item)}! The ground heaves!`, 'damage');
         spawnParticle(player.x, player.y, 'QUAKE!', '#d35400');
-        for (const e of [...entities]) {
-            if (e.isPlayer || e.hp <= 0 || e.isTownNPC || e.isMerchant) continue;
-            if (Math.max(Math.abs(e.x - player.x), Math.abs(e.y - player.y)) > 5) continue;
+        for (const e of monstersWithin(5)) {
             const dmg = spellDamage(15 + currentFloor + Math.floor(Math.random() * 11));
             e.hp -= dmg;
             spawnParticle(e.x, e.y, `-${dmg}`, '#d35400');

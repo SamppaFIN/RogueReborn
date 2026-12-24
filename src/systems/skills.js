@@ -59,9 +59,15 @@ function isBerserkerRaging() {
 
 // --- Active skills E and C ---
 
-function monstersWithin(range) {
+/** Living foes whose body reaches within `range` tiles of (x, y). A large monster is there only once. */
+function monstersNear(x, y, range) {
+    const gap = (start, size, at) => Math.max(start - at, at - (start + size - 1), 0);
     return entities.filter(e => !e.isPlayer && e.hp > 0 && !e.isTownNPC && !e.isMerchant &&
-        Math.max(Math.abs(e.x - player.x), Math.abs(e.y - player.y)) <= range);
+        Math.max(gap(e.x, e.w || 1, x), gap(e.y, e.h || 1, y)) <= range);
+}
+
+function monstersWithin(range) {
+    return monstersNear(player.x, player.y, range);
 }
 
 /** By skill id. A handler returns false if no turn was spent (yet). */
@@ -345,18 +351,17 @@ window.executeFireball = function(tx, ty) {
     spawnParticle(hitX, hitY, 'BOOM!', '#e74c3c');
     
     let dmg = spellDamage(getEffectiveAtk() + player.level * 2 + 15);
+    for (const e of monstersNear(hitX, hitY, 1)) {
+        e.hp -= dmg;
+        spawnParticle(e.x, e.y, `-${dmg}`, '#e74c3c');
+        if (e.hp <= 0) handleMonsterDeath(e);
+    }
     
     for (let x = hitX - 1; x <= hitX + 1; x++) {
         for (let y = hitY - 1; y <= hitY + 1; y++) {
             if (x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT) {
                 if (map[x][y].type !== 'wall' && map[x][y].type !== 'locked_door') {
                     spawnParticle(x, y, '*', '#e67e22');
-                    let ent = getEntityAt(x, y);
-                    if (ent && !ent.isPlayer && ent.hp > 0) {
-                        ent.hp -= dmg;
-                        spawnParticle(ent.x, ent.y, `-${dmg}`, '#e74c3c');
-                        if (ent.hp <= 0) handleMonsterDeath(ent);
-                    }
                     // Self-damage if caught in blast
                     if (x === player.x && y === player.y) {
                         let sdmg = Math.floor(dmg / 2);

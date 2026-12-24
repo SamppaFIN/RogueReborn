@@ -316,7 +316,8 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
                 mapTile.color = '#c0392b';
                 const kind = mapTile.trapKind;
                 logMessage(`You triggered a ${kind} trap!`, 'damage');
-                if (kind === 'dart')     { player.hp -= 5; spawnParticle(player.x, player.y, '-5 DART', '#e74c3c'); }
+                if (kind === 'dart' && resistsElement('earth')) logMessage('The dart bounces off you.', 'magic');
+                else if (kind === 'dart') { player.hp -= 5; spawnParticle(player.x, player.y, '-5 DART', '#e74c3c'); }
                 if (kind === 'poison' && poisonPlayer(15)) spawnParticle(player.x, player.y, 'POISON!', '#27ae60');
                 if (kind === 'teleport') {
                     let rx, ry, tries=0;
@@ -340,7 +341,7 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
             if (mapTile.type === 'trapdoor') {
                 logMessage("The floor gives way! You fall!", 'damage');
                 spawnParticle(tx, ty, 'FALL!', '#888');
-                player.hp -= 5;
+                if (!resistsElement('earth')) player.hp -= 5;
                 activePath = null;
                 if (player.hp <= 0) { showGameOverModal('Fall'); return; }
                 descend(`You land on Dungeon Level ${currentFloor + 1}.`);
@@ -362,6 +363,8 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
                 if (timeOfDay === 'Day' && bountyClaimed) { bountyTarget = null; bountyClaimed = false; }
                 if (currentFloor === 0) {
                     generateTown();
+                    // Stay where the new day finds the player
+                    if (map[tx][ty].type === 'floor' && !getEntityAt(tx, ty)) { player.x = tx; player.y = ty; }
                     computeFOV();
                     updateUI();
                 }
@@ -884,6 +887,7 @@ function executeMonsterRangedAttack(attacker) {
         
         // Base resistance checks if magic
         if (rType === 'magic' && resistsElement(attacker.element)) dmg = Math.max(1, Math.floor(dmg / 2));
+        if (rType === 'arrow' && resistsElement('wind')) dmg = Math.max(1, Math.floor(dmg / 2));
         dmg = reduceIncomingDamage(dmg, attacker);
         
         player.hp -= dmg;
@@ -1730,15 +1734,13 @@ if (item.type === 'ammo') {
         // Phase V — Scroll of Fireball: AoE around player
         logMessage(`You read the ${getItemName(item)}! FIREBALL!`, 'damage');
         let aoeKills = 0;
-        for (const e of [...entities]) {
-            if (!e.isPlayer && e.hp > 0) {
-                const d = Math.abs(e.x - player.x) + Math.abs(e.y - player.y);
-                if (d <= 3) {
-                    const dmg = spellDamage((4 - d) * (8 + Math.floor(Math.random() * 6)));
-                    e.hp -= dmg;
-                    spawnParticle(e.x, e.y, `-${dmg} FIRE`, '#e67e22');
-                    if (e.hp <= 0) { handleMonsterDeath(e); aoeKills++; }
-                }
+        for (const e of monstersWithin(3)) {
+            const d = Math.max(1, Math.abs(e.x - player.x) + Math.abs(e.y - player.y));
+            if (d <= 3) {
+                const dmg = spellDamage((4 - d) * (8 + Math.floor(Math.random() * 6)));
+                e.hp -= dmg;
+                spawnParticle(e.x, e.y, `-${dmg} FIRE`, '#e67e22');
+                if (e.hp <= 0) { handleMonsterDeath(e); aoeKills++; }
             }
         }
         spawnParticle(player.x, player.y, '\uD83D\uDD25 FIREBALL!', '#e67e22');
@@ -1746,16 +1748,14 @@ if (item.type === 'ammo') {
     } else if (item.effect === 'frost_nova') {
         // Phase V — Scroll of Frost Nova: freeze all adjacent enemies
         logMessage(`You read the ${getItemName(item)}! FROST NOVA!`, 'magic');
-        for (const e of entities) {
-            if (!e.isPlayer && e.hp > 0) {
-                const d = Math.abs(e.x - player.x) + Math.abs(e.y - player.y);
-                if (d <= 2) {
-                    const dmg = spellDamage(8 + Math.floor(Math.random() * 5));
-                    e.hp -= dmg;
-                    e.speed = Math.max(1, e.speed - 4);
-                    spawnParticle(e.x, e.y, 'FROZEN!', '#3498db');
-                    if (e.hp <= 0) handleMonsterDeath(e);
-                }
+        for (const e of monstersWithin(2)) {
+            const d = Math.abs(e.x - player.x) + Math.abs(e.y - player.y);
+            if (d <= 2) {
+                const dmg = spellDamage(8 + Math.floor(Math.random() * 5));
+                e.hp -= dmg;
+                e.speed = Math.max(1, e.speed - 4);
+                spawnParticle(e.x, e.y, 'FROZEN!', '#3498db');
+                if (e.hp <= 0) handleMonsterDeath(e);
             }
         }
     } else if (item.effect === 'enchant_armor') {

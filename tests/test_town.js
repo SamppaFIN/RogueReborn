@@ -147,6 +147,18 @@ describe('Town — Relic Altar', () => {
 });
 
 describe('Town — Services', () => {
+    it('sunset and sunrise leave the player where they are, unless somebody is standing there', () => {
+        const game = townGame(`var kept = 0, inside = 0;
+            for (let i = 0; i < 30; i++) {
+                let x, y; do { x = 6 + Math.floor(Math.random() * 60); y = 6 + Math.floor(Math.random() * 30); } while ([x, x + 1].some(a => map[a][y].type !== 'floor') || getEntityAt(x + 1, y));
+                player.x = x; player.y = y; totalTurns = 499; player.energy = 100; attemptAction(player, { type: 'move', dx: 1, dy: 0 });
+                if (player.x === x + 1 && player.y === y) kept++;
+                if (SOLID_TILES.has(map[player.x][player.y].type)) inside++;
+            }`);
+        assertGreater(game.get('kept'), 22);
+        assertEqual(game.get('inside'), 0);
+    });
+
     it('item names show the real bonuses, also after reforging', () => {
         const game = townGame(`player.gold = 1000; addMaterial('Scrap Metal', 9); player.equipment.weapon = { ...ITEM_DB.find(i => i.name === 'Longsword'), identified: true }; upgradeEquipped('weapon');`);
         assertEqual(game.get('getItemName(player.equipment.weapon)'), 'Longsword (+4 ATK)');

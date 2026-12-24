@@ -55,6 +55,15 @@ describe('Dungeon — Monsters', () => {
         }
     });
 
+    it('a vault is never built over the boss', () => {
+        game.run(`window.isBloodMoon = false; currentFloor = 9; var gone = 0, vaults = 0;
+            for (let i = 0; i < 250; i++) { generateDungeon();
+                if (map.flat().some(t => t.type === 'locked_door')) vaults++;
+                if (!entities.some(e => e.baseName === 'Dragon King' && e.hp > 0)) gone++; }`);
+        assertGreater(game.get('vaults'), 20);
+        assertEqual(game.get('gone'), 0);
+    });
+
     it('the Dragon King keeps its strength of 25 ATK', () => {
         game.run('player.insaneMode = false; currentFloor = 9; generateDungeon();');
         assertEqual(game.get(`entities.find(e => e.baseName === 'Dragon King').atk`), 25);
@@ -199,6 +208,41 @@ describe('Dungeon — Running', () => {
         assertEqual(run(`map[30][20].type = 'stairs_down'`).get('player.x'), 30);
         assertEqual(run(`map[30][20].type = 'trapdoor'`).get('player.x'), 29);
         assert(run(`const o = new Entity(35, 20, 'o', '#fff', 'Orc', 20, 1, 0, 1); entities.push(o)`).get('player.x') < 34);
+    });
+});
+
+describe('Dungeon — Area damage and rings', () => {
+    // A 2x2 boss-sized monster with its corner at (22, 20)
+    const big = `const t = getEnemyTemplate('Hydra'); var hydra = new Entity(22, 20, t.char, t.color, t.name, 5000, 1, 0, 1); hydra.w = hydra.h = 2; hydra.sleeping = true; entities.push(hydra);`;
+
+    it('a fireball burns a large monster once, wherever it is hit', () => {
+        for (const [x, y] of [[22, 20], [23, 21], [24, 22]]) {
+            const game = roomOn(6, `${big} var dmg = null; const s = spellDamage; spellDamage = d => (dmg = s(d)); executeFireball(${x}, ${y});`);
+            assertEqual(game.get('5000 - hydra.hp'), game.get('dmg'), `Aimed at ${x},${y}`);
+        }
+    });
+
+    it('spells spare merchants and townspeople', () => {
+        const game = roomOn(6, `const m = new Entity(21, 20, 'g', '#fff', 'Goblin Merchant', 1, 0, 0, 0); m.isMerchant = true; m.blocksMovement = false; entities.push(m);
+            const v = new Entity(20, 21, 'p', '#fff', 'Villager', 5, 0, 0, 5); v.isTownNPC = true; entities.push(v);
+            for (const name of ['Scroll of Fireball', 'Scroll of Frost Nova', 'Scroll of Earthquake']) { player.inventory.push({ ...ITEM_DB.find(i => i.name === name) }); useItem(player.inventory.length - 1); }`);
+        assertEqual(game.get('entities.filter(e => !e.isPlayer).map(e => e.hp).join()'), '1,5');
+    });
+
+    it('scrolls reach the near ones and not the far ones', () => {
+        const game = roomOn(6, `var orc = x => { const e = new Entity(x, 20, 'o', '#fff', 'Orc', 500, 1, 0, 1); entities.push(e); return e; }; var near = orc(22), far = orc(25);
+            player.inventory.push({ ...ITEM_DB.find(i => i.name === 'Scroll of Fireball') }); useItem(player.inventory.length - 1);`);
+        assert(game.get('near.hp < 500 && far.hp === 500'));
+    });
+
+    it('Earth Resist stops darts and falls, Wind Resist halves arrows', () => {
+        const wear = effect => `player.equipment.ring = { ...ITEM_DB.find(i => i.effect === '${effect}') }; player.hp = player.maxHp = 90;`;
+        const dart = `map[21][20] = { type: 'trap', hidden: true, trapKind: 'dart' }; step(1, 0);`;
+        assertEqual(roomOn(2, wear('resist_earth') + dart).get('player.hp'), 90);
+        assertEqual(roomOn(2, wear('resist_fire') + dart).get('player.hp'), 85);
+        assertEqual(roomOn(2, wear('resist_earth') + `map[21][20].type = 'trapdoor'; step(1, 0);`).get('[player.hp, currentFloor]').join(), '90,3');
+        const shot = effect => roomOn(5, wear(effect) + `setTimeout = f => f(); Math.random = () => 0.5; const a = new Entity(24, 20, 'g', '#fff', 'Goblin Archer', 9, 45, 0, 5); a.rangedType = 'arrow'; executeMonsterRangedAttack(a);`).get('90 - player.hp');
+        assertEqual(shot('resist_wind'), Math.floor(shot('resist_fire') / 2));
     });
 });
 
