@@ -887,41 +887,6 @@ window.closeGuildhall = function () {
     updateUI();
 };
 
-window.saveGame = function () {
-    if (gameState !== 'PLAYING') return;
-    const data = { map, entities, items, player, currentFloor, fullMessageHistory };
-    try {
-        localStorage.setItem('tomenet_save', JSON.stringify(data));
-        logMessage("Game Saved.", "magic");
-    } catch (e) {
-        logMessage("Failed to save.", "damage");
-    }
-};
-
-window.loadGame = function () {
-    const raw = localStorage.getItem('tomenet_save');
-    if (!raw) {
-        logMessage("No save file.", "damage");
-        return;
-    }
-    try {
-        const data = JSON.parse(raw);
-        map = data.map;
-        items = data.items;
-        currentFloor = data.currentFloor;
-        fullMessageHistory = data.fullMessageHistory || [];
-        entities = data.entities;
-        player = entities.find(e => e.isPlayer);
-        logMessage("Game Loaded.", "magic");
-
-        updateUI();
-        computeFOV();
-        render();
-    } catch (e) {
-        logMessage("Failed to load.", "damage");
-    }
-};
-
 function renderShop() {
     const ul = document.getElementById('shopItems');
     ul.innerHTML = '<li><strong style="color:#45a29e">FOR SALE:</strong></li>';

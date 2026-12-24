@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { loadGame } = require('./game_sandbox');
 
 // --- Minimal Test Framework ---
 let totalTests = 0;
@@ -96,6 +97,7 @@ function loadGameContext() {
         'src/data/constants.js',
         'src/data/enemies.js',
         'src/data/items.js',
+        'src/ui/renderer.js', // Particle, used by monster speech
         'src/systems/combat.js',
         'src/systems/ai.js'
     ];
@@ -149,7 +151,7 @@ function loadGameContext() {
     context.noiseMap = Array(W).fill(0).map(() => Array(H).fill(0));
     context.player = {
         x: 10, y: 10, hp: 100, maxHp: 100, killsByType: {},
-        isPlayer: true, name: 'Hero', inventory: [], gold: 0,
+        isPlayer: true, blocksMovement: true, name: 'Hero', inventory: [], gold: 0,
         equipment: { weapon: null, armor: null, helm: null, ring: null, amulet: null, offhand: null },
         atk: 5, def: 2, speed: 10, energy: 0, level: 1, xp: 0, nextXp: 50,
         class: 'Warrior', combatSurgeTimer: 0, killCount: 0,
@@ -210,7 +212,10 @@ const testFiles = [
     'tests/test_data.js',
     'tests/test_combat.js',
     'tests/test_world.js',
-    'tests/test_ai.js'
+    'tests/test_ai.js',
+    'tests/test_spawns.js',
+    'tests/test_timers.js',
+    'tests/test_save.js'
 ];
 
 const root = path.resolve(__dirname, '..');
@@ -219,8 +224,8 @@ for (const tf of testFiles) {
     if (fs.existsSync(fullPath)) {
         // Execute test file with our framework functions available
         const testCode = fs.readFileSync(fullPath, 'utf8');
-        const testFn = new Function('describe', 'it', 'assert', 'assertEqual', 'assertGreater', 'assertIncludes', 'ctx', testCode);
-        testFn(describe, it, assert, assertEqual, assertGreater, assertIncludes, ctx);
+        const testFn = new Function('describe', 'it', 'assert', 'assertEqual', 'assertGreater', 'assertIncludes', 'ctx', 'loadGame', testCode);
+        testFn(describe, it, assert, assertEqual, assertGreater, assertIncludes, ctx, loadGame);
     } else {
         console.log(`\n⚠️  Missing: ${tf}`);
     }

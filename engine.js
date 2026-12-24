@@ -1,12 +1,13 @@
 /**
  * TomeNET MVP Engine - Core Orchestrator
- * Global state, game loop, spawning, save/load, init.
+ * Global state, game loop, spawning, init.
  * 
  * Loaded after:
  *   src/data/constants.js, src/data/enemies.js, src/data/items.js
  *   src/ui/shops.js, src/ui/renderer.js, src/ui/input.js
  *   src/systems/combat.js  (Entity, combat, useItem, dropItem)
  *   src/systems/ai.js      (findPath, processMonsterAI, computeFOV)
+ *   src/systems/save.js    (saveGame, loadGame, autosave)
  *   src/world/generation.js (generateTown, generateDungeon)
  */
 
@@ -335,25 +336,18 @@ function spawnMonsterAt(x, y, packMember = false) {
             }
         }
 
-        // Difficulty scaling — indices match ENEMY_TYPES array
-        // New: 41=Lurker, 42=Goblin Shaman, 43=Orc Warpriest, 44=Dark Channeler
-        let allowedTypes = [];
-        if (currentFloor <= 2)      allowedTypes = [0, 1, 2, 14, 42, 45];          // +Goblin Shaman, Goblin Archer
-        else if (currentFloor <= 4) allowedTypes = [1, 2, 3, 10, 11, 12, 13, 14, 15, 19, 42, 43, 45, 46]; // +Shaman, Warpriest, Skeleton Bowman
-        else if (currentFloor <= 6) allowedTypes = [2, 3, 4, 5, 12, 15, 16, 41, 43, 44, 45, 46, 47]; // +Lurker, Warpriest, Channeler, Dark Mage
-        else if (currentFloor <= 8) allowedTypes = [4, 5, 6, 7, 13, 17, 18, 41, 44, 46, 47]; // +Lurker, Channeler
-        else allowedTypes = [6, 7, 8, 12, 17, 18, 41, 44, 47];
-
-        if (currentFloor === 10 && !entities.some(e => e.name === 'Balrog')) {
-            allowedTypes = [30]; // Balrog index
+        // Difficulty scaling — pools are defined by name in SPAWN_TABLE (src/data/enemies.js)
+        let t;
+        if (currentFloor === BALROG_FLOOR && !entities.some(e => e.baseName === 'Balrog')) {
+            t = getEnemyTemplate('Balrog'); // exactly one per visit, whatever prefixes it gets
+        } else {
+            const pool = getSpawnPool(currentFloor);
+            t = pool[Math.floor(Math.random() * pool.length)];
         }
-        if (currentFloor > 10) allowedTypes = [7, 8, 9, 17, 18, 20, 21, 22, 23, 41, 44, 47];
-
-        let typeIdx = allowedTypes[Math.floor(Math.random() * allowedTypes.length)];
-        const t = ENEMY_TYPES[typeIdx];
         if (!t) return;
         const hp = t.hp + Math.floor(Math.random() * currentFloor * 2);
         let e = new Entity(x, y, t.char, t.color, t.name, hp, t.atk + currentFloor, t.def, t.speed);
+        e.baseName = t.name; // survives Elite/Named/Insane prefixes
         e.element = t.element;
         e.baseXP = t.baseXP;
         e.maxHp = hp;
@@ -400,8 +394,8 @@ function spawnMonsterAt(x, y, packMember = false) {
             e.w = 1; e.h = 2;
         }
 
-        // #81-82 Elite variant – 10% chance (not for support units or ambushers)
-        if (Math.random() < 0.10 && !t.miniBoss && !t.support && !t.ambusher) {
+        // #81-82 Elite variant – 10% chance (not for bosses, support units or ambushers)
+        if (Math.random() < 0.10 && !t.miniBoss && !t.bossPhases && !t.support && !t.ambusher) {
             e.name = 'Elite ' + e.name;
             e.hp *= 1.5; e.maxHp = e.hp; e.atk = Math.ceil(e.atk * 1.3);
             e.color = '#f1c40f';
@@ -544,7 +538,11 @@ function isInCorridor(x, y) {
 function runLogicalTick() {
     const isAutoPlay = typeof window.isAutoPlayActive !== 'undefined' && window.isAutoPlayActive;
     const isModalState = gameState === 'LEVEL_UP' || gameState === 'SHOP' || gameState === 'INNKEEPER';
-    if (gameState !== 'PLAYING' && !(isAutoPlay && isModalState)) return;
+    if (gameState !== 'PLAYING') {
+        // Autoplay answers menus itself, but the world stays paused: no energy, timers or monsters
+        if (isAutoPlay && isModalState) processAutoPlay();
+        return;
+    }
 
     // Determine how many sub-ticks to process (auto modes get fast processing)
     let subTicks = 1;
@@ -552,9 +550,11 @@ function runLogicalTick() {
         subTicks = 10; // Process up to 10 steps per heartbeat for all auto modes (matches spacebar)
     }
 
-    for (let st = 0; st < subTicks && (gameState === 'PLAYING' || (isAutoPlay && isModalState)); st++) {
+    for (let st = 0; st < subTicks && gameState === 'PLAYING'; st++) {
         // 1. Accumulate Energy (capped to prevent burst freezes)
+        const energyBefore = player.energy;
         player.energy = Math.min(200, player.energy + getEffectiveSpeed());
+        advancePlayerTurns(player.energy - energyBefore);
         for (let e of entities) {
             if (!e.isPlayer && e.hp > 0 && e.blocksMovement) {
                 e.energy = Math.min(200, e.energy + (e.speed || 10));
@@ -565,10 +565,7 @@ function runLogicalTick() {
         if (st === 0) updateNoise();
 
         // 2. Process Player Actions
-        const isAutoPlay = typeof window.isAutoPlayActive !== 'undefined' && window.isAutoPlayActive;
-        const canAct = player.energy >= ENERGY_THRESHOLD || (isAutoPlay && (gameState === 'LEVEL_UP' || gameState === 'SHOP' || gameState === 'INNKEEPER'));
-        
-        if (canAct && (gameState === 'PLAYING' || isAutoPlay)) {
+        if (player.energy >= ENERGY_THRESHOLD) {
             // Status & Regen (once per heartbeat)
             if (st === 0) processPlayerTimedEffects();
             
@@ -642,6 +639,42 @@ function runLogicalTick() {
         if (!isAutoRunning && !isAutoExploring && (!activePath || activePath.length === 0)) {
             break;
         }
+    }
+}
+
+/**
+ * Temporary buffs from potions, scrolls and wands. Durations are in player turns.
+ */
+const BUFF_TIMERS = [
+    { timer: 'hasteTimer', message: 'Haste fades.', onEnd: () => { player.hasteBonus = 0; } },
+    { timer: 'invisibleTimer', message: 'You become visible.' },
+    { timer: 'heroismTimer', message: 'Heroism fades.' },
+    { timer: 'blessTimer', message: 'Blessing fades.' },
+    { timer: 'runeProtectTimer', message: 'Rune of Protection fades.', onEnd: () => { player.runeProtectAmount = 0; } },
+    { timer: 'lightTimer', message: 'Light fades.', onEnd: () => computeFOV() }
+];
+
+function tickBuffTimers() {
+    for (const buff of BUFF_TIMERS) {
+        if (!(player[buff.timer] > 0)) continue;
+        player[buff.timer]--;
+        if (player[buff.timer] === 0) {
+            if (buff.onEnd) buff.onEnd();
+            logMessage(buff.message, 'hint');
+        }
+    }
+}
+
+/**
+ * One turn = ENERGY_THRESHOLD energy regained. Measuring energy instead of heartbeats means every
+ * way of acting (keys, touch, skills, autoplay) counts the same, and buffs do not run out while
+ * the player stands still with full energy, thinking.
+ */
+function advancePlayerTurns(energyGained) {
+    player.turnProgress = (player.turnProgress || 0) + energyGained;
+    while (player.turnProgress >= ENERGY_THRESHOLD) {
+        player.turnProgress -= ENERGY_THRESHOLD;
+        tickBuffTimers();
     }
 }
 
@@ -829,22 +862,8 @@ function gameLoop(timestamp) {
     const isAutoPlay = typeof window.isAutoPlayActive !== 'undefined' && window.isAutoPlayActive;
     const isModalState = gameState === 'LEVEL_UP' || gameState === 'SHOP' || gameState === 'INNKEEPER';
     if (gameState !== 'PLAYING' && !(isAutoPlay && isModalState)) {
-        
-    // --- STATUS TIMER DECAY ---
-    if (player.hasteTimer > 0) { player.hasteTimer--; if (player.hasteTimer === 0) { player.speed = Math.max(1, (player.speed || 10) - 6); logMessage('Haste fades.', 'hint'); } }
-    if (player.invisibleTimer > 0) { player.invisibleTimer--; if (player.invisibleTimer === 0) logMessage('You become visible.', 'hint'); }
-    if (player.heroismTimer > 0) { player.heroismTimer--; if (player.heroismTimer === 0) logMessage('Heroism fades.', 'hint'); }
-    if (player.blessTimer > 0) { player.blessTimer--; if (player.blessTimer === 0) logMessage('Blessing fades.', 'hint'); }
-    if (player.runeProtectTimer > 0) { player.runeProtectTimer--; if (player.runeProtectTimer === 0) { player.runeProtectAmount = 0; logMessage('Rune of Protection fades.', 'hint'); } }
-    if (player.lightTimer > 0) { player.lightTimer--; if (player.lightTimer === 0) { computeFOV(); logMessage('Light fades.', 'hint'); } }
-    if (player.combatSurgeTimer > 0) { player.combatSurgeTimer--; }
-    if (player.poisonTimer > 0) { player.poisonTimer--; if (player.poisonTimer > 0 && player.hp > 1) { player.hp--; spawnParticle(player.x, player.y, '-1 POISON', '#2ecc71'); } }
-    if (player.confusedTimer > 0) { player.confusedTimer--; }
-    if (player.blindTimer > 0) { player.blindTimer--; }
-    if (player.paralyzedTimer > 0) { player.paralyzedTimer--; }
-    if (player.regenBoost > 0) { player.regenBoost--; }
-
-requestAnimationFrame(gameLoop);
+        // Menus pause the game: no timers may advance here.
+        requestAnimationFrame(gameLoop);
         return;
     }
 
@@ -852,6 +871,7 @@ requestAnimationFrame(gameLoop);
     if (logicalDt >= HEARTBEAT_INTERVAL) {
         lastLogicalTick = timestamp;
         runLogicalTick();
+        autoSaveOnFloorChange();
     }
 
     // C. Check for immediate input buffering
@@ -887,6 +907,7 @@ function showIntro() {
     if (vaultEl) vaultEl.innerText = vaultGold;
 
     renderHighscores('intro-highscores');
+    updateContinueButton();
 }
 
 window.showCharacterCreation = function() {
@@ -918,65 +939,6 @@ window.renderHighscores = function(containerId) {
     });
     html += '</table>';
     container.innerHTML = html;
-}
-
-// #66 Save / Load Game via localStorage
-function saveGame() {
-    if (!player || gameState === 'PLAYER_DEAD') return;
-    try {
-        const saveData = {
-            player: {
-                name: player.name, class: player.class || 'Warrior',
-                hp: player.hp, maxHp: player.maxHp, atk: player.atk, def: player.def,
-                speed: player.speed, level: player.level, xp: player.xp, nextXp: player.nextXp,
-                gold: player.gold, x: player.x, y: player.y,
-                hasESP: player.hasESP, spellMastery: player.spellMastery, backstab: player.backstab,
-                killCount: player.killCount || 0, combatSurgeTimer: 0,
-                inventory: player.inventory.map(i => ({ ...i })),
-                equipment: { ...player.equipment },
-                ammo: player.ammo || 0,
-                mana: player.mana, maxMana: player.maxMana
-            },
-            currentFloor,
-            identifiedTypes: { ...identifiedTypes }
-        };
-        localStorage.setItem('autonomous_rogue_save', JSON.stringify(saveData));
-        logMessage('Game Saved! [F5]', 'magic');
-        spawnParticle(player.x, player.y, 'SAVED!', '#66fcf1');
-    } catch(err) {
-        logMessage('Save failed: ' + err.message, 'damage');
-    }
-}
-
-function loadGame() {
-    try {
-        const raw = localStorage.getItem('autonomous_rogue_save');
-        if (!raw) { logMessage('No save found.', 'hint'); return; }
-        const save = JSON.parse(raw);
-        const pd = save.player;
-        currentFloor = save.currentFloor || 1;
-        identifiedTypes = save.identifiedTypes || {};
-        player.name = pd.name; player.class = pd.class;
-        player.hp = pd.hp; player.maxHp = pd.maxHp; player.atk = pd.atk; player.def = pd.def;
-        player.speed = pd.speed; player.level = pd.level; player.xp = pd.xp; player.nextXp = pd.nextXp;
-        player.gold = pd.gold; player.hasESP = pd.hasESP;
-        player.spellMastery = pd.spellMastery; player.backstab = pd.backstab;
-        player.killCount = pd.killCount || 0; player.combatSurgeTimer = 0;
-        player.inventory = (pd.inventory || []).map(i => ({ ...i }));
-        player.equipment = pd.equipment || { weapon: null, ranged: null, armor: null, helm: null, ring: null, amulet: null, offhand: null };
-        player.ammo = pd.ammo || 0;
-        player.mana = pd.mana;
-        player.maxMana = pd.maxMana;
-        if (pd.hasESP) player.hasESP = true;
-        if (currentFloor === 0) generateTown();
-        else generateDungeon();
-        player.x = pd.x; player.y = pd.y;
-        computeFOV(); updateUI();
-        logMessage('Game Loaded! [F9]', 'magic');
-        spawnParticle(player.x, player.y, 'LOADED!', '#66fcf1');
-    } catch(err) {
-        logMessage('Load failed: ' + err.message, 'damage');
-    }
 }
 
 window.onload = () => {

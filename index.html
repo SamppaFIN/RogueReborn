@@ -830,7 +830,10 @@
                 </div>
             </div>
             
-            <button class="btn" style="font-size: 1.5rem; padding: 15px 50px;" onclick="showCharacterCreation()">Begin the Cycle</button>
+            <div style="display: flex; flex-wrap: wrap; gap: 15px; justify-content: center;">
+                <button class="btn" id="btn-continue" style="display: none; flex: 1 1 260px; border-color: #f1c40f; color: #f1c40f;" onclick="continueGame()">Continue</button>
+                <button class="btn" style="flex: 1 1 260px; font-size: 1.5rem; padding: 15px 20px;" onclick="showCharacterCreation()">Begin the Cycle</button>
+            </div>
         </div>
     </div>
 
@@ -1167,22 +1170,23 @@
 
     <!-- Module Loading Order (Surgical Refactoring v3) -->
     <script src="src/data/constants.js?v=3"></script>
-    <script src="src/data/enemies.js?v=3"></script>
+    <script src="src/data/enemies.js?v=4"></script>
     <script src="src/data/items.js?v=3"></script>
     <script src="src/data/quest_db.js?v=2"></script>
     <script src="src/data/lore.js?v=2"></script>
     <script src="src/data/skill_trees.js?v=2"></script>
-    <script src="src/ui/shops.js?v=6"></script>
+    <script src="src/ui/shops.js?v=7"></script>
     <script src="src/ui/renderer.js?v=5"></script>
-    <script src="src/systems/combat.js?v=6"></script>
+    <script src="src/systems/combat.js?v=7"></script>
     <script src="src/systems/skills.js?v=2"></script>
     <script src="src/systems/quests.js?v=2"></script>
     <script src="src/systems/ai.js?v=4"></script>
     <script src="src/world/vaults.js?v=2"></script>
-    <script src="src/world/generation.js?v=5"></script>
+    <script src="src/world/generation.js?v=6"></script>
     <script src="src/systems/autoplay.js?v=1"></script>
     <script src="src/ui/mobile_controls.js?v=1"></script>
-    <script src="engine.js?v=13"></script>
+    <script src="src/systems/save.js?v=1"></script>
+    <script src="engine.js?v=14"></script>
     <script src="src/ui/input.js?v=3"></script>
     <script>
         window.mobileControlsVisible = true; // Global state for persistence

@@ -303,8 +303,11 @@ function generateDungeon() {
 
         // Vault Generation (Erikoiskaupat)
         if (allowVaults && currentFloor >= 3 && Math.random() < 0.35 && rooms.length > 3) {
-            let vIndex = 1 + Math.floor(Math.random() * (rooms.length - 2));
-            let vRoom = rooms[vIndex];
+            // Never the room holding the Balrog: building the vault clears its center and would delete him
+            const balrog = entities.find(e => e.baseName === 'Balrog');
+            const vaultRooms = rooms.slice(1, -1).filter(r => !balrog ||
+                balrog.x < r.x || balrog.x > r.x + r.w || balrog.y < r.y || balrog.y > r.y + r.h);
+            let vRoom = vaultRooms[Math.floor(Math.random() * vaultRooms.length)];
             
             // Turn it into a vault
             for (let x = vRoom.x; x < vRoom.x + vRoom.w; x++) {

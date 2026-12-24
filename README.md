@@ -7,7 +7,7 @@ A fully-featured, turn-based HTML5 roguelike game built from the ground up, feat
 **Town & Progression**
 - **TomeNET Town System**: The safe haven features distinct, house-like structures for all services. Includes an Inn (healing), Blacksmith (gear upgrades), Wizard Tower (ESP & enchantments), Bank (gold storage), and Alchemist.
 - **Day/Night Cycle**: The town changes dynamically, spawning Beggars, Drunks, and special events depending on the time of day.
-- **Save/Load System**: Progress is automatically saved locally so you never lose your run (`F5` Save, `F9` Load).
+- **Save/Load System**: The whole run is saved locally on every floor change and when you leave the page; pick it up again with **Continue** on the title screen. `F5` / `F9` save and load a separate manual slot.
 
 **Endless Dungeon & Exploration**
 - **Procedurally Generated Levels**: Rooms, corridors, and twisting caves.

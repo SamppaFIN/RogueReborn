@@ -577,6 +577,8 @@ function getEffectiveSpeed() {
     if (player.equipment.weapon?.dualWield) spd += (player.equipment.weapon.speedBonus || 0);
     // #19 Berserk Speed
     if (player.berserkTimer > 0) spd += 5;
+    // Haste (potion/wand) — a temporary bonus, never written into player.speed
+    if (player.hasteTimer > 0) spd += (player.hasteBonus || 0);
     return Math.max(1, spd);
 }
 
@@ -1252,7 +1254,7 @@ function useItem(index) {
 
     // Speed boost temp
     if (item.effect === 'speed_boost') {
-        player.speed = Math.min(25, player.speed + 6);
+        player.hasteBonus = Math.max(player.hasteBonus || 0, 6);
         player.hasteTimer = (player.hasteTimer || 0) + 20;
         spawnParticle(player.x, player.y, 'SPEED!', '#f1c40f');
         logMessage("You drink " + getItemName(item) + ". You feel lightning fast!", 'magic');
@@ -1741,7 +1743,7 @@ if (item.type === 'ammo') {
     } else if (item.effect === 'haste_self') {
         // Phase V â€” Wand of Haste: self-speed buff
         item.charges = (item.charges || 1) - 1;
-        player.speed = Math.min(20, player.speed + 4);
+        player.hasteBonus = Math.max(player.hasteBonus || 0, 4);
         player.hasteTimer = (player.hasteTimer || 0) + 15;
         spawnParticle(player.x, player.y, 'HASTE!', '#66fcf1');
         logMessage(`You zap the ${getItemName(item)}. You feel lightning fast!`, 'magic');

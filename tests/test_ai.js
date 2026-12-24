@@ -92,19 +92,34 @@ describe('AI — Personalities', () => {
         assertEqual(rat2.confusedTimer, 0, 'Nearby rat should have been alerted');
     });
 
-    it('Cowardly: does NOT run away when kills are low', () => {
+    it('Cowardly: flees on sight from a distance', () => {
         resetAI();
-        ctx.player.killsByType = { 'Goblin': 4 };
-        
-        const goblin = new Entity(12, 10, 'g', '#0f0', 'Goblin', 10, 2, 1, 10);
+
+        const goblin = new Entity(13, 10, 'g', '#0f0', 'Goblin', 10, 2, 1, 10);
         goblin.personality = 'cowardly';
+        goblin.sleeping = false;
         goblin.energy = 100;
         ctx.entities = [ctx.player, goblin];
 
         ctx.processMonsterAI(goblin);
 
-        // Should move towards player (dist was 2, now 1 or attack)
-        assert(goblin.x <= 12, 'Goblin should have moved towards or attacked player');
+        assertEqual(goblin.x, 14, 'Goblin should have stepped away from the player');
+    });
+
+    it('Cowardly: fights back when cornered and kills are low', () => {
+        resetAI();
+        ctx.player.killsByType = { 'Goblin': 4 };
+        
+        const goblin = new Entity(11, 10, 'g', '#0f0', 'Goblin', 10, 2, 1, 10);
+        goblin.personality = 'cowardly';
+        goblin.sleeping = false;
+        goblin.energy = 100;
+        ctx.entities = [ctx.player, goblin];
+
+        ctx.processMonsterAI(goblin);
+
+        assertEqual(goblin.x, 11, 'Goblin should hold its ground');
+        assert(ctx.player.hp < 100, 'Goblin should have attacked the player');
     });
 
     it('Vengeful: does NOT gain buff when kills are low', () => {

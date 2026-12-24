@@ -98,3 +98,33 @@ const ENEMY_TYPES = [
     { char: 'W', name: 'Void Worm', color: '#330033', hp: 150, atk: 15, def: 12, speed: 10, element: 'none', baseXP: 180, personality: 'pack' },                                                              // 57
     { char: '☠', name: 'The Nameless One', color: '#ff0000', hp: 600, atk: 40, def: 25, speed: 12, element: 'magic', baseXP: 2000, bossPhases: true, summoner: true, drainMaxHp: true, lifeSteal: true, breather: true }  // 58 — Floor 20 Final Boss
 ];
+
+/**
+ * Which monsters appear on which floors.
+ * Listed by name, never by array index: ENEMY_TYPES gets reordered as monsters are added,
+ * and index lists silently start pointing at the wrong monster when that happens.
+ */
+const SPAWN_TABLE = [
+    { maxFloor: 2, names: ['Rat', 'Goblin', 'Kobold', 'Skeleton', 'Goblin Shaman', 'Goblin Archer'] },
+    { maxFloor: 4, names: ['Goblin', 'Kobold', 'Fire Hound', 'Giant Spider', 'Giant Rat', 'Skeleton', 'Zombie', 'Blink Dog',
+        'Rust Monster', 'Gelatinous Cube', 'Goblin Shaman', 'Orc Warpriest', 'Goblin Archer', 'Skeleton Bowman'] },
+    { maxFloor: 6, names: ['Kobold', 'Fire Hound', 'Giant Spider', 'Giant Rat', 'Gelatinous Cube', 'Shadow Assassin', 'Phase Spider',
+        'Lurker', 'Orc Warpriest', 'Dark Channeler', 'Goblin Archer', 'Skeleton Bowman', 'Dark Mage'] },
+    { maxFloor: 8, names: ['Giant Spider', 'Giant Rat', 'Orc', 'Dark Elf', 'Frost Wolf', 'Iron Golem', 'Wraith',
+        'Lurker', 'Dark Channeler', 'Skeleton Bowman', 'Dark Mage'] },
+    { maxFloor: 10, names: ['Orc', 'Dark Elf', 'Cave Troll', 'Gelatinous Cube', 'Iron Golem', 'Wraith',
+        'Lurker', 'Dark Channeler', 'Dark Mage'] },
+    { maxFloor: Infinity, names: ['Dark Elf', 'Cave Troll', 'Skeleton', 'Iron Golem', 'Wraith', 'Necromancer', 'Beholder',
+        'Mind Flayer', 'Dragon', 'Lurker', 'Dark Channeler', 'Dark Mage'] }
+];
+
+const BALROG_FLOOR = 10;
+
+function getEnemyTemplate(name) {
+    return ENEMY_TYPES.find(t => t.name === name) || null;
+}
+
+function getSpawnPool(floor) {
+    const tier = SPAWN_TABLE.find(t => floor <= t.maxFloor);
+    return tier.names.map(getEnemyTemplate).filter(Boolean);
+}
