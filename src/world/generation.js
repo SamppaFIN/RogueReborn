@@ -227,6 +227,7 @@ function generateDungeon() {
         initMap();
         if (currentFloor >= 3 && Math.random() < 0.35 && tries < 10) {
             generateCave(); // Cave has its own connectivity check
+            clearStartTile();
             return;
         }
 
@@ -420,6 +421,8 @@ function generateDungeon() {
         }
     }
 
+    clearStartTile();
+
     // Phase XI: Level Feeling — convey danger/specialness of this floor
     if (connected) emitLevelFeeling();
 }
@@ -499,6 +502,22 @@ function generateHazards(rooms) {
             entities.push(merch);
             logMessage('A Goblin Merchant lurks in the dungeon! (bump to trade)', 'magic');
         }
+    }
+}
+
+/** Overlapping rooms and large monsters can put a monster on top of the player: move it away. */
+function clearStartTile() {
+    let monster;
+    while ((monster = getEntityInWay(player, player.x, player.y))) {
+        let x, y, tries = 0;
+        do {
+            x = Math.floor(Math.random() * MAP_WIDTH);
+            y = Math.floor(Math.random() * MAP_HEIGHT);
+        } while (++tries < 5000 && (map[x][y].type !== 'floor' || getEntityInWay(monster, x, y) ||
+            Math.abs(player.x - x) + Math.abs(player.y - y) < 10));
+        monster.x = x;
+        monster.y = y;
+        if (tries >= 5000) break;
     }
 }
 

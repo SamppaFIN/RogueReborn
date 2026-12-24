@@ -32,7 +32,10 @@ function equip(game, name) {
 function waitTurns(game, turns) {
     game.run(`for (let i = 0; i < ${turns} && gameState === 'PLAYING'; i++) {
         player.energy -= ENERGY_THRESHOLD;
-        while (player.energy < ENERGY_THRESHOLD && gameState === 'PLAYING') runLogicalTick();
+        while (player.energy < ENERGY_THRESHOLD && gameState === 'PLAYING') {
+            player.lastAttackedBy = null; // no automatic retaliation, which would spend the turn
+            runLogicalTick();
+        }
     }`);
 }
 
@@ -239,6 +242,46 @@ describe('Monster status effects', () => {
         addMonster(game, 'Orc', 30, 30, '{ sleeping: true, hp: 5, poisonTimer: 20 }');
         waitTurns(game, 30);
         assert(game.get('entities[1].hp') <= 0);
+    });
+});
+
+describe('Large monsters and shared tiles', () => {
+    it('the 2x2 Balrog reaches and hits the player from every side', () => {
+        for (const [x, y] of [[28, 20], [12, 20], [20, 28], [20, 12], [25, 25], [15, 15], [25, 15], [15, 25]]) {
+            const game = arena();
+            game.run(`player.x = ${x}; player.y = ${y}; player.hp = player.maxHp = 9999; computeFOV();`);
+            addMonster(game, 'Balrog', 20, 20, '{ w: 2, h: 2, sleeping: false }');
+            waitTurns(game, 50);
+            assertEqual(game.get('entities[1].hp'), 150, 'Balrog must not hurt itself');
+            assert(game.get('player.hp') < 9970, `Balrog did not reach the player at ${x},${y}`);
+        }
+    });
+
+    it('no monster starts on top of the player', () => {
+        const game = loadGame();
+        game.run("startGame('Mage');");
+        assertEqual(game.get(`(() => { let n = 0; for (let i = 0; i < 150; i++) { currentFloor = 1 + i % 10; generateDungeon();
+            if (getEntityInWay(player, player.x, player.y)) n++; } return n; })()`), 0);
+        game.run("startGame('Mage'); generateDungeon(); entities = [player]; map[player.x][player.y].type = 'floor'; currentFloor = 9;");
+        addMonster(game, 'Rat', 0, 0, '{ x: player.x, y: player.y }');
+        game.run('clearStartTile();');
+        assertEqual(game.get('getEntityInWay(player, player.x, player.y) || null'), null);
+    });
+
+    it('summoned monsters appear around the player', () => {
+        const game = arena();
+        useItemNamed(game, 'Scroll of Summon Monster');
+        assertEqual(game.get('entities.length'), 4);
+        assertEqual(game.get('getEntityInWay(player, player.x, player.y) || null'), null);
+    });
+
+    it('Dash hurts the monsters in its path and never ends on one', () => {
+        const game = arena('Rogue');
+        addMonster(game, 'Orc', 21, 20, '{ hp: 500 }');
+        addMonster(game, 'Orc', 23, 20, '{ hp: 500 }');
+        game.run('executeDash(24, 20);');
+        assert(game.get('entities[1].hp') < 500 && game.get('entities[2].hp') < 500);
+        assertEqual(game.get('player.x'), 22);
     });
 });
 

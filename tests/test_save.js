@@ -40,8 +40,10 @@ describe('Save — Manual Save', () => {
         const before = playedGame();
         before.run('saveGame()');
         const after = loadGame(before.storage);
-        after.run('loadGame(); player.hp = player.maxHp = 9999; player.nextXp = Infinity; toggleAutoPlay(true); for (let i = 0; i < 300; i++) runLogicalTick();');
-        assertGreater(after.get('totalTurns'), 612);
+        // Food counts every turn; totalTurns only counts steps, and autoplay may stop to fight
+        after.run('loadGame(); player.hp = player.maxHp = 9999; player.nextXp = Infinity; player.food = 5000; toggleAutoPlay(true); for (let i = 0; i < 300; i++) runLogicalTick();');
+        assert(after.get('player.food') < 4990, 'Turns should pass');
+        assertEqual(after.get('gameState'), 'PLAYING');
     });
 
     it('does not store the monster that last attacked the player', () => {

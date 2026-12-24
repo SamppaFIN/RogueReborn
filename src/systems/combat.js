@@ -55,6 +55,13 @@ function getEntityAt(x, y) {
     });
 }
 
+/** Another living entity in the way when `entity`, with its full size, moves to (x, y). The player comes first. */
+function getEntityInWay(entity, x, y) {
+    const inWay = entities.filter(e => e !== entity && e.blocksMovement && e.hp > 0 &&
+        x < e.x + (e.w || 1) && x + (entity.w || 1) > e.x && y < e.y + (e.h || 1) && y + (entity.h || 1) > e.y);
+    return inWay.find(e => e.isPlayer) || inWay[0];
+}
+
 function getItemAt(x, y) {
     return items.find(i => i.x === x && i.y === y);
 }
@@ -93,7 +100,7 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
             }
         }
 
-        const targetEntity = getEntityAt(tx, ty);
+        const targetEntity = getEntityInWay(entity, tx, ty);
         if (targetEntity) {
             // Interact with NPCs
             if (targetEntity.isTownNPC) {
@@ -1739,7 +1746,9 @@ if (item.type === 'ammo') {
         for (let i = 0; i < 3; i++) {
             const t = pool[Math.floor(Math.random() * pool.length)];
             const hp = t.hp + Math.floor(Math.random() * currentFloor * 2);
-            let e = new Entity(player.x, player.y, t.char, t.color, t.name, hp, t.atk + currentFloor, t.def, t.speed);
+            const spot = openTilesAround(player.x, player.y)[0];
+            if (!spot) break;
+            let e = new Entity(spot.x, spot.y, t.char, t.color, t.name, hp, t.atk + currentFloor, t.def, t.speed);
             e.element = t.element; e.baseXP = t.baseXP;
             entities.push(e);
         }

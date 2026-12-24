@@ -95,7 +95,8 @@ window.executeDash = function(tx, ty) {
     
     let hitCount = 0;
     let dist = 0;
-    let dmg = getEffectiveAtk() * 1.5; // 150% damage pierce
+    let landing = { x: player.x, y: player.y };
+    let dmg = Math.floor(getEffectiveAtk() * 1.5); // 150% damage pierce
     
     for (let i = 1; i <= 3; i++) {
         let nx = player.x + dx;
@@ -110,14 +111,17 @@ window.executeDash = function(tx, ty) {
         dist++;
         spawnParticle(player.x, player.y, '-', '#bd93f9');
         
-        let ent = getEntityAt(player.x, player.y);
+        let ent = getEntityInWay(player, player.x, player.y);
         if (ent && !ent.isPlayer && ent.hp > 0) {
             ent.hp -= dmg;
             spawnParticle(ent.x, ent.y, `-${dmg} PIERCE`, '#bd93f9');
             hitCount++;
             if (ent.hp <= 0) handleMonsterDeath(ent);
         }
+        if (!getEntityInWay(player, player.x, player.y)) landing = { x: player.x, y: player.y };
     }
+    player.x = landing.x; // not on top of a monster that survived
+    player.y = landing.y;
     
     if (dist > 0) {
         logMessage(`You dashed ${dist} tiles and pierced ${hitCount} enemies.`, 'magic');
