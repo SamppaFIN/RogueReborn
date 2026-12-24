@@ -198,7 +198,7 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
             }
         }
 
-        if (mapTile.type === 'wall' || mapTile.type === 'shop' || mapTile.type === 'healer' || mapTile.type === 'blacksmith' || mapTile.type === 'wizard' || mapTile.type === 'bank' || mapTile.type === 'well' || mapTile.type === 'mayor' || mapTile.type === 'gambler' || mapTile.type === 'shrine' || mapTile.type === 'altar' || mapTile.type === 'stash' || mapTile.type === 'water' || mapTile.type === 'tree') {
+        if (SOLID_TILES.has(mapTile.type)) {
             isAutoRunning = false;
             activePath = null;
 
@@ -223,66 +223,8 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
                         entity.energy -= energyCost;
                         return;
                     }
-                } else if (mapTile.type === 'shop') {
-                    openShop();
-                } else if (mapTile.type === 'healer') {
-                    openInnkeeper();
-                    if (typeof handleQuestNPC === 'function') handleQuestNPC('healer');
-                } else if (mapTile.type === 'blacksmith') {
-                    if (timeOfDay === 'Day') openBlacksmith();
-                    else logMessage("The forge is quiet tonight.", "hint");
-                } else if (mapTile.type === 'wizard') {
-                    openWizard();
-                    if (typeof handleQuestNPC === 'function') handleQuestNPC('wizard');
-                } else if (mapTile.type === 'bank') {
-                    openBank();
-                } else if (mapTile.type === 'mayor') {
-                    // Phase XII: Insane Mode — after Balrog slain, bump Mayor to activate
-                    if (player.balrogSlain && !player.insaneMode) {
-                        player.insaneMode = true;
-                        logMessage('🔥 INSANE MODE ACTIVATED! Monsters are 1.5-2x stronger and drop 3x XP!', 'kill');
-                        logMessage('💀 Entry to the Abyss descends... May the Champion survive!', 'damage');
-                        return;
-                    }
-                    // Only bark if the player isn't in high-speed auto-explore mode
-                    if (!isAutoExploring && !activePath) {
-                        if (!bountyTarget && !player.balrogSlain) {
-                            const targets = ['Rat', 'Goblin', 'Kobold', 'Fire Hound', 'Orc'];
-                            bountyTarget = targets[Math.floor(Math.random() * targets.length)];
-                            logMessage(`Mayor says: "Bounty active for a ${bountyTarget}! Return when it's dead."`, 'magic');
-                        } else if (bountyClaimed) {
-                            logMessage(`Mayor says: "Excellent work! Wait for the next bounty."`, 'hint');
-                        } else {
-                            logMessage(`Mayor says: "Have you slain the ${bountyTarget} yet?"`, 'hint');
-                        }
-                    }
-                    if (typeof handleQuestNPC === 'function') handleQuestNPC('mayor');
-                } else if (mapTile.type === 'gambler') {
-                    logMessage("Gambler: '50g for a mystery box?'", 'hint');
-                    if (player.gold >= 50) {
-                        player.gold -= 50;
-                        const randomItem = { ...ITEM_DB[Math.floor(Math.random() * ITEM_DB.length)] };
-                        player.inventory.push(randomItem);
-                        logMessage(`Gambler hands you a ${getItemName(randomItem)}!`, 'pickup');
-                    } else {
-                        logMessage("Gambler sneers: 'Come back when you're rich.'");
-                    }
-                } else if (mapTile.type === 'alchemist') {
-                    openAlchemist();
-                    if (typeof handleQuestNPC === 'function') handleQuestNPC('alchemist');
-                } else if (mapTile.type === 'trainer') {
-                    openTrainer();
-                    if (typeof handleQuestNPC === 'function') handleQuestNPC('trainer');
-                } else if (mapTile.type === 'cartographer') {
-                    openCartographer();
-                    if (typeof handleQuestNPC === 'function') handleQuestNPC('cartographer');
-                } else if (mapTile.type === 'guildhall') {
-                    openGuildhall();
-                    if (typeof handleQuestNPC === 'function') handleQuestNPC('guildhall');
-                } else if (mapTile.type === 'altar') {
-                    openRelicAltar();
-                } else if (mapTile.type === 'stash') {
-                    openStash();
+                } else if (TOWN_BUILDINGS[mapTile.type]) {
+                    enterBuilding(mapTile.type);
                 } else if (mapTile.type === 'well') {
                     if (!mapTile.used) {
                         mapTile.used = true;
@@ -317,14 +259,7 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
                         }
                     } else { logMessage('The shrine is spent.', 'hint'); }
                 } else if (mapTile.type === 'lore_altar') {
-                    if (mapTile.loreKey && typeof discoverLore === 'function') {
-                        discoverLore(mapTile.loreKey);
-                        mapTile.type = 'floor';
-                        mapTile.char = CHARS.FLOOR;
-                        mapTile.color = undefined;
-                        player.xp += 15;
-                        logMessage('+15 XP from ancient knowledge.', 'magic');
-                    }
+                    readLoreAltar(mapTile);
                 } else if (mapTile.type === 'well') {
                     logMessage("The Town Well is cool and refreshing.", "magic");
                     if (player.hp < player.maxHp) {
@@ -416,6 +351,7 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
             if (totalTurns % 500 === 0) {
                 timeOfDay = timeOfDay === 'Day' ? 'Night' : 'Day';
                 logMessage(`The sun ${timeOfDay === 'Day' ? 'rises' : 'sets'}. It is now ${timeOfDay}.`, 'magic');
+                if (timeOfDay === 'Day' && bountyClaimed) { bountyTarget = null; bountyClaimed = false; }
                 if (currentFloor === 0) {
                     generateTown();
                     computeFOV();
@@ -433,7 +369,7 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
 function checkStairs(x, y, force = false) {
     if (!force) {
         isAutoRunning = false;
-        activePath = null;
+        if (isAutoExploring) activePath = null; // looks around again after every step; a clicked path goes on
         if (map[x][y].type === 'stairs_down') {
             logMessage(`There are stairs here. Press '>' or 'Enter' to descend.`, 'hint');
         } else if (map[x][y].type === 'stairs_up') {

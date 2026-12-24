@@ -21,6 +21,7 @@ class FakeElement {
         this.value = '';
         this.clientWidth = 800;
         this.clientHeight = 600;
+        this.listeners = {};
         const classes = new Set();
         this.classList = {
             add: c => classes.add(c),
@@ -31,7 +32,8 @@ class FakeElement {
     }
     get textContent() { return String(this.innerText); }
     set textContent(text) { this.innerText = text; }
-    addEventListener() {}
+    addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+    fire(type, event = {}) { (this.listeners[type] || []).forEach(fn => fn({ type, preventDefault() {}, ...event })); }
     appendChild(child) { this.children.push(child); }
     removeChild(child) { this.children = this.children.filter(c => c !== child); }
     querySelectorAll() { return []; }
@@ -60,6 +62,7 @@ function loadGame(storage = new Map()) {
             body: new FakeElement(),
             getElementById: id => (elements[id] = elements[id] || new FakeElement()),
             createElement: () => new FakeElement(),
+            querySelector: () => null,
             querySelectorAll: () => [],
             addEventListener: listen
         },
@@ -92,7 +95,7 @@ function loadGame(storage = new Map()) {
         // Values cross the VM boundary as plain data
         get: code => JSON.parse(vm.runInContext(`JSON.stringify(${code}) ?? 'null'`, sandbox)),
         fire: (type, event = {}) => (listeners[type] || []).forEach(fn => fn({ type, preventDefault() {}, ...event })),
-        elements, storage
+        canvas: elements.gameCanvas, elements, storage
     };
 }
 

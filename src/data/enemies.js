@@ -124,6 +124,9 @@ function getEnemyTemplate(name) {
     return ENEMY_TYPES.find(t => t.name === name) || null;
 }
 
+/** Bosses that always wait on their floor (placed in spawnMonsterAt). */
+const FLOOR_BOSSES = { 9: 'Dragon King', [BALROG_FLOOR]: 'Balrog' };
+
 function getSpawnPool(floor) {
     const tier = SPAWN_TABLE.find(t => floor <= t.maxFloor);
     return tier.names.map(getEnemyTemplate).filter(Boolean);

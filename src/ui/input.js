@@ -163,6 +163,7 @@ if (!window.inputHandlersInitialized) {
                 return;
             }
             activePath = findPath(player.x, player.y, tx, ty);
+            bufferedAction = null; // a step of the previous path would lead off the new one
             isAutoRunning = false;
             if (activePath && activePath.length > 0) {
                 logMessage("Pathfinding...", "magic");
@@ -536,6 +537,11 @@ function handleDebugKey(e) {
     }
 }
 
+function isMonsterClose() {
+    const nearest = getNearestMonster(player.x, player.y);
+    return !!nearest && Math.abs(nearest.x - player.x) + Math.abs(nearest.y - player.y) <= 5 && map[nearest.x][nearest.y].visible;
+}
+
 // --- Player Action Detection ---
 function getPendingAction() {
     let dx = 0; let dy = 0;
@@ -553,7 +559,11 @@ function getPendingAction() {
     // Process active path if no cancel keys pressed
     if (activePath && activePath.length > 0) {
         const nextNode = activePath.shift();
-        return { type: 'move', dx: nextNode.x - player.x, dy: nextNode.y - player.y };
+        const step = { type: 'move', dx: nextNode.x - player.x, dy: nextNode.y - player.y };
+        const onPath = Math.max(Math.abs(step.dx), Math.abs(step.dy)) === 1;
+        // One step per click near monsters, and no walking on after a trap or ice moved the player
+        if (!onPath || activePath.length === 0 || isMonsterClose()) activePath = null;
+        return onPath ? step : null;
     }
 
     // Simultaneous keys make diagonals

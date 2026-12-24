@@ -4,40 +4,47 @@ Floor 0 is your safe haven, the Town. In Rogue Reborn, the town is built in the 
 
 ## 🏘️ Town Structure
 Unlike the open-air stalls of most roguelikes, each shop in this town is a solid structure built of brick (`#`).
-- **Doors**: Shops are accessed through specific door tiles marked with numbers (e.g., `1`, `4`, `6`).
-- **Identification**: Building characters (the doors) help you navigate quickly: `1` is the Shop, `3` is the Forge, `6` is the Wizard, etc.
+- **Doors**: Bump into the door to enter, or click it with the mouse to walk there. Hover over a door to see its name.
+
+| Door | Building | Door | Building |
+|---|---|---|---|
+| `1` | Shop | `T` | Class Trainer * |
+| `3` | Blacksmith (day only) | `C` | Cartographer * |
+| `4` | Inn * | `M` | Mayor * |
+| `5` | Alchemist * | `{` | Guildhall * |
+| `6` | Wizard's Tower * | `[` | Persistent Stash |
+| `7` | Gambler's Den (night only) | `A` | Relic Altar |
+| `8` | Bank | `O` | Town Well |
+
+\* gives quests. The main quest goes through the Mayor, the Wizard and the Class Trainer.
 
 ## 🏪 Core Services
 
-### The Shop (`$`)
+### The Shop (`1`)
 General-purpose item shop. Stock rotates based on floor progression. Sells weapons, armor, potions, scrolls, and wands. Prices are fixed from `ITEM_DB.cost`.
 
-### The Innkeeper (`H`) — *The Prancing Pony*
-Full heal and rest for **20g**. Removes all status effects and restores HP to maximum.
+### The Innkeeper (`4`) — *The Prancing Pony*
+Full heal and rest for **20g**. Fills your stomach and cures poison, confusion and blindness.
 
-### The Blacksmith (`B`) — *The Forge*
-Upgrade your equipped weapon or armor for increasing gold costs:
+### The Blacksmith (`3`) — *The Forge*
+Upgrade your equipped weapon or armor for gold and Scrap Metal, or repair all gear:
 - **Weapon upgrade**: Permanent +1 ATK (cost scales per upgrade level)
 - **Armor upgrade**: Permanent +1 DEF (cost scales per upgrade level)
 - ⚠️ **Closed at Night** — "The forge is quiet tonight."
 
-### The Wizard's Tower (`W`)
-Premium enchanting and scrolls:
-- Identify all items
-- Specialty scroll shop
-- ESP/Telepathy services
+### The Wizard's Tower (`6`)
+Sells potions, scrolls and wands.
 
-### The Bank (`£`) — *The Vault*
+### The Bank (`8`) — *The Vault*
 Deposit gold safely — it persists across deaths! 
 - **Deposit 50g / Deposit All**
 - **Withdraw 50g / Withdraw All**
-- ⚠️ **Closed at Night** — "The bank is closed until morning."
 
 ---
 
 ## 🧪 Expansion Services
 
-### The Alchemist (`A`)
+### The Alchemist (`5`)
 Potions and transmutation:
 - **Brew Shop**: Sells an assortment of potions (Minor Healing, Curing, Regeneration, etc.)
 - **Transmute**: Combine **2 Minor Healing Potions** → **1 Greater Healing Potion** for 50g
@@ -51,7 +58,12 @@ Permanent stat increases for gold:
 | Defense Training | +1 DEF | 1000g |
 
 ### The Cartographer (`C`)
-Dungeon intelligence for **100g** — reveals information about upcoming floor hazards, elite monsters, and boss encounters.
+A report on the next floor you have not seen, for **100g**: its three most dangerous monsters, its boss, and whether the floor is touched by fire, ice or poison. The report is always right, and you can read it again until you have been there.
+
+### The Relic Altar (`A`)
+Burns away curses with Magic Components (floor 4+ loot, sometimes in the Shop): **1** for ordinary gear, **3** for an artifact. Works on worn and carried items.
+- Purified gear can be taken off again
+- Ordinary gear also gets back the bonuses the curse had reversed. A Scroll of Remove Curse only lets you take it off
 
 ---
 
@@ -93,17 +105,17 @@ Drink once per visit (resets on town regeneration):
 - **40% chance**: +50 Energy
 - **20% chance**: Poisoned! (+10 poison timer)
 
-### The Gambler's Den (`G`)
+### The Gambler's Den (`7`)
 Pay **50g** for a mystery box — a completely random item from the entire ITEM_DB.
 
 ### The Mayor's Bounty (`M`)
-The Mayor posts a bounty for a specific monster type (Rat, Goblin, Kobold, Fire Hound, or Orc). Kill the target and return for **150g** reward.
+The Mayor posts a bounty for a specific monster type (Rat, Goblin, Kobold, Fire Hound, or Orc). You are paid **150g** at the kill, and a new bounty is posted after the next sunrise.
 
 ---
 
 ## 🌙 Day/Night Cycle
 The town cycles between **Day** and **Night** every **500 turns**:
-- **At Night**: Shop signs glow yellow (#f1c40f). Blacksmith and Bank are closed.
+- **At Night**: Shop signs glow yellow (#f1c40f). The Blacksmith is closed and the Gambler's Den is open.
 - **At Day**: All services available. Normal lighting.
 - The cycle announcement: *"The sun rises/sets. It is now Day/Night."*
 - Town regenerates (new NPC positions, well refills) on each cycle change.

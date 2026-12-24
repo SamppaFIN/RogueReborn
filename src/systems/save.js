@@ -91,7 +91,7 @@ function restoreFullSave(save) {
     entities = [player, ...save.entities.map(toEntity)];
     items = save.items;
     map = save.map;
-    window.floorHazard = save.floorHazard;
+    window.floorHazard = save.currentFloor > 0 ? save.floorHazard : null; // older saves could burn in town
     ITEM_DB.forEach(i => { if (save.flavors[i.name]) i.flavor = save.flavors[i.name]; });
     totalTurns = save.totalTurns;
     timeOfDay = save.timeOfDay;

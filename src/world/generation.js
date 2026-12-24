@@ -18,6 +18,7 @@ function initMap() {
 
 function generateTown() {
     initMap();
+    window.floorHazard = null; // the town is safe
     logMessage("You rise in the safety of the Town.", 'magic');
     const townRect = new Rect(4, 4, MAP_WIDTH - 8, MAP_HEIGHT - 8);
 
@@ -209,7 +210,7 @@ function generateTown() {
     });
 
     // Local flavor log
-    logMessage("Town Services: 1:Shop, 3:Blacksmith, 4:Healer, 5:Alchemist, 6:Wizard, A:Altar", "hint");
+    logMessage("Town Services: 1:Shop, 3:Blacksmith, 4:Inn, 5:Alchemist, 6:Wizard, 8:Bank, T:Trainer, C:Cartographer, M:Mayor, {:Guildhall, [:Stash, A:Altar", "hint");
 
     // Pre-explore town
     for (let x = 0; x < MAP_WIDTH; x++) {
@@ -219,7 +220,17 @@ function generateTown() {
     }
 }
 
+/** A floor bought from the cartographer keeps the hazard the player was told about. */
+function rollFloorHazard(floor) {
+    if (player.scouted && player.scouted.floor === floor) return player.scouted.hazard;
+    if (floor < 3 || Math.random() >= 0.25) return null;
+    return ['fire', 'ice', 'poison'][Math.floor(Math.random() * 3)];
+}
+
 function generateDungeon() {
+    window.floorHazard = rollFloorHazard(currentFloor);
+    if (window.floorHazard) logMessage(`You feel a strong aura of ${window.floorHazard}...`, 'damage');
+
     let connected = false;
     let tries = 0;
     while (!connected && tries < 50) {
@@ -229,15 +240,6 @@ function generateDungeon() {
             generateCave(); // Cave has its own connectivity check
             clearStartTile();
             return;
-        }
-
-        // --- Phase VI: Floor Hazard ---
-        if (currentFloor >= 3 && Math.random() < 0.25) {
-            const hazards = ['fire', 'ice', 'poison'];
-            window.floorHazard = hazards[Math.floor(Math.random() * hazards.length)];
-            logMessage(`You feel a strong aura of ${window.floorHazard}...`, 'damage');
-        } else {
-            window.floorHazard = null;
         }
 
         // Vault generation - always try but limit to avoid infinite loops

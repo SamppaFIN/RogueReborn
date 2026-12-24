@@ -327,13 +327,14 @@ window.openInnkeeper = function () {
 };
 
 window.buyHeal = function () {
-    if (player.hp === player.maxHp && (player.food === undefined || player.food >= 3000)) {
+    if (player.hp === player.maxHp && (player.food === undefined || player.food >= 3000) && !hasAilment()) {
         logMessage("You are already at full health and full stomach.");
         return;
     }
     if (player.gold >= 20) {
         player.gold -= 20;
         player.hp = player.maxHp;
+        cureAilments();
         if (typeof player.food !== 'undefined') player.food = 3000;
         player.energy = 0; // Resting passes a little time safely
         
@@ -370,6 +371,10 @@ function getUpgradeCost(item) {
     return 50 * Math.pow(2, Math.max(0, currentBonus));
 }
 
+function getScrapNeeded(item) {
+    return 1 + Math.floor(Math.max(0, (item.atkBonus || 0) + (item.defBonus || 0)) / 2);
+}
+
 window.openBlacksmith = function () {
     gameState = 'BLACKSMITH';
     const modal = document.getElementById('blacksmithModal');
@@ -383,7 +388,7 @@ window.openBlacksmith = function () {
         wName.innerText = getItemName(w) + dText;
         wName.style.color = w.color;
         const cost = getUpgradeCost(w);
-        const scrapNeeded = 1 + Math.floor((w.atkBonus||0)/2);
+        const scrapNeeded = getScrapNeeded(w);
         const hasScrap = player.inventory.filter(i => i.name === 'Scrap Metal').length >= scrapNeeded;
         document.getElementById('bs-cost-weapon').innerText = `${cost}g + ${scrapNeeded} Scrap`;
         wBtn.style.display = 'block';
@@ -401,7 +406,7 @@ window.openBlacksmith = function () {
         aName.innerText = getItemName(a) + dText;
         aName.style.color = a.color;
         const cost = getUpgradeCost(a);
-        const scrapNeeded = 1 + Math.floor((a.defBonus||0)/2);
+        const scrapNeeded = getScrapNeeded(a);
         const hasScrap = player.inventory.filter(i => i.name === 'Scrap Metal').length >= scrapNeeded;
         document.getElementById('bs-cost-armor').innerText = `${cost}g + ${scrapNeeded} Scrap`;
         aBtn.style.display = 'block';
@@ -429,7 +434,7 @@ window.upgradeEquipped = function (slot) {
     const item = player.equipment[slot];
     if (!item) return;
     const cost = getUpgradeCost(item);
-    const scrapNeeded = 1 + Math.floor(((item.atkBonus||0) + (item.defBonus||0))/2);
+    const scrapNeeded = getScrapNeeded(item);
     
     const scrapIndices = [];
     player.inventory.forEach((itm, idx) => {
@@ -670,38 +675,57 @@ window.closeTrainer = function () {
 };
 
 // --- Cartographer Modal ---
+function nextUnseenFloor() {
+    return (player.maxFloor || 0) + 1;
+}
+
+/** Everything here is true: it comes from the same tables that fill the floor. */
+function describeFloor(floor, hazard) {
+    const stats = t => `${t.name} (${t.hp} HP, ${t.atk} ATK)`;
+    const worst = getSpawnPool(floor).sort((a, b) => b.atk - a.atk).slice(0, 3).map(stats);
+    const boss = getEnemyTemplate(FLOOR_BOSSES[floor]);
+    const caveGuardian = ENEMY_TYPES.find(t => t.floorGuardian === floor);
+    return [
+        `Floor ${floor}`,
+        `Most dangerous: ${worst.join(', ')}.`,
+        boss && `Boss: ${stats(boss)}.`,
+        caveGuardian && `If you land in a cave: ${stats(caveGuardian)}.`,
+        hazard ? `The whole floor is touched by ${hazard}. Bring ${hazard} resistance.` : 'No ill aura on the floor.'
+    ].filter(Boolean).join('\n');
+}
+
 window.openCartographer = function () {
     gameState = 'CARTOGRAPHER';
+    const floor = nextUnseenFloor();
+    const known = player.scouted && player.scouted.floor === floor;
     document.getElementById('cartGold').innerText = player.gold;
+    document.getElementById('cart-intel-text').innerText = known
+        ? describeFloor(floor, player.scouted.hazard)
+        : `"Pay me, and I'll tell you what waits on Floor ${floor}..."`;
+
+    const btn = document.getElementById('btn-buy-intel');
+    btn.innerText = known ? 'Come back when you have been there' : 'Buy Intel';
+    btn.disabled = known || player.gold < 100;
+    btn.className = btn.disabled ? 'btn shop-btn-disabled' : 'btn shop-btn';
     document.getElementById('cartographerModal').classList.add('active');
 };
 
 window.buyIntel = function() {
-    if (player.gold >= 100) {
-        player.gold -= 100;
-        const targetFloor = currentFloor + Math.floor(Math.random() * 3) + 1;
-        const elites = ENEMY_TYPES.filter(e => e.elite || e.miniBoss);
-        const randomElite = elites[Math.floor(Math.random() * elites.length)];
-        
-        document.getElementById('cart-intel-text').innerText = `"Beware... My scouts report a ${randomElite.name} roaming around Floor ${targetFloor}..."`;
-        document.getElementById('btn-buy-intel').disabled = true;
-        document.getElementById('btn-buy-intel').className = 'btn shop-btn-disabled';
-        
-        logMessage(`Cartographer sold you intel on ${randomElite.name}.`, "magic");
-        document.getElementById('cartGold').innerText = player.gold;
-    } else {
+    const floor = nextUnseenFloor();
+    if (player.scouted && player.scouted.floor === floor) return;
+    if (player.gold < 100) {
         logMessage("Cartographer: 'No gold, no secrets.'", "damage");
+        return;
     }
+    player.gold -= 100;
+    player.scouted = { floor, hazard: rollFloorHazard(floor) };
+    logMessage(`The Cartographer sells you a report on Floor ${floor}.`, "magic");
+    openCartographer();
+    updateUI();
 };
 
 window.closeCartographer = function () {
-    gameState = 'PLAYING';
-    document.getElementById('cartographerModal').classList.remove('active');
-    // Reset intel button for next time
-    document.getElementById('cart-intel-text').innerText = `"Pay me, and I'll tell you what hazards lie ahead..."`;
-    document.getElementById('btn-buy-intel').disabled = false;
-    document.getElementById('btn-buy-intel').className = 'btn shop-btn';
-    updateUI();
+    closeAllModals();
 };
 
 window.depositGold = function (amount) {
@@ -870,6 +894,87 @@ window.closeStash = function () {
     gameState = 'PLAYING';
     document.getElementById('stashModal').classList.remove('active');
     updateUI();
+};
+
+// --- Gambler ---
+function visitGambler() {
+    logMessage("Gambler: '50g for a mystery box?'", 'hint');
+    if (player.gold < 50) {
+        logMessage("Gambler sneers: 'Come back when you're rich.'");
+    } else if (player.inventory.length >= 30) {
+        logMessage('Inventory full!', 'damage');
+    } else {
+        player.gold -= 50;
+        const randomItem = { ...ITEM_DB[Math.floor(Math.random() * ITEM_DB.length)] };
+        player.inventory.push(randomItem);
+        logMessage(`Gambler hands you a ${getItemName(randomItem)}!`, 'pickup');
+    }
+}
+
+// --- Relic Altar Modal ---
+function cursedItems() {
+    return [...Object.values(player.equipment), ...player.inventory].filter(i => i && i.cursed);
+}
+
+/** In Magic Components */
+function getPurifyCost(item) {
+    return item.artifact ? 3 : 1;
+}
+
+function countComponents() {
+    return player.inventory.filter(i => i.name === 'Magic Component').length;
+}
+
+window.openRelicAltar = function () {
+    gameState = 'ALTAR';
+    const components = countComponents();
+    document.getElementById('altarComponents').innerText = components;
+
+    const rows = cursedItems().map((item, idx) => {
+        const cost = getPurifyCost(item);
+        const canAfford = components >= cost;
+        const worn = Object.values(player.equipment).includes(item) ? ' (worn)' : '';
+        return `
+            <li>
+                <span style="color:${item.color}">${getItemName({ ...item, identified: true })}${worn}</span>
+                <button class="${canAfford ? 'shop-btn' : 'shop-btn-disabled'}" onclick="purifyItem(${idx})" ${canAfford ? '' : 'disabled'}>Purify (${cost})</button>
+            </li>
+        `;
+    });
+    document.getElementById('altarItems').innerHTML = rows.join('') || '<li>Nothing you carry is cursed.</li>';
+    document.getElementById('relicAltarModal').classList.add('active');
+};
+
+window.purifyItem = function (idx) {
+    const item = cursedItems()[idx];
+    if (!item) return;
+    const cost = getPurifyCost(item);
+    if (countComponents() < cost) {
+        logMessage(`The altar demands ${cost} Magic Component(s).`, 'damage');
+        return;
+    }
+    for (let i = 0; i < cost; i++) {
+        player.inventory.splice(player.inventory.findIndex(it => it.name === 'Magic Component'), 1);
+    }
+
+    item.cursed = false;
+    item.identified = true;
+    // A curse on ordinary gear turned its bonuses negative (spawnRandomItemAt). Prefixes only add to the name.
+    const original = ITEM_DB.filter(t => t.type === item.type && item.name.includes(t.name))
+        .sort((a, b) => b.name.length - a.name.length)[0];
+    if (original && !original.cursed) {
+        for (const bonus of ['atkBonus', 'defBonus']) {
+            if (original[bonus]) item[bonus] += 2 * original[bonus];
+        }
+    }
+    logMessage(`The altar burns the curse away from the ${getItemName(item)}!`, 'magic');
+    spawnParticle(player.x, player.y, 'PURIFIED!', '#9b59b6');
+    openRelicAltar();
+    updateUI();
+};
+
+window.closeRelicAltar = function () {
+    closeAllModals();
 };
 
 // --- Guildhall Modal ---

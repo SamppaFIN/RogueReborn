@@ -30,7 +30,7 @@ A fully-featured, turn-based HTML5 roguelike game built from the ground up, feat
 **Story & Progression**
 - **5-Stage Main Arc**: Uncover the mystery of the Balrog through a chain of quests: Whispers in the Dark → The King's Fragment → The Sealed Vault → The Dragon Guardian → The Sleeper Awakens.
 - **Side Quests**: Town NPCs offer dynamic side missions including bounty hunts, vault raids, and exploration goals.
-- **Lore Altars**: Discover ancient altars (`&`) in the dungeon that reveal fragments of the world's history.
+- **Lore Altars**: Bump into ancient altars (`&`) in the dungeon to read a fragment of the world's history and gain XP.
 - **Skill Trees**: Each class has a unique skill tree with 3 active and 3 passive skills. Earn Skill Points from quests and leveling, and spend them on skills or on STR, INT and DEX.
 
 ## 🕹️ Controls
@@ -38,6 +38,7 @@ A fully-featured, turn-based HTML5 roguelike game built from the ground up, feat
 | Interaction | Key |
 |---|---|
 | **Movement** | `Arrow Keys`, `Numpad` (diagonals too, with or without NumLock), or `W`,`A`,`S`,`D` |
+| **Walk to** | Click a tile or a building; the walk stops when a monster is near |
 | **Auto-Run** | `Shift` + `Direction` |
 | **Attack** | Bump into enemies |
 | **Reach Attack** | `T` (requires Spear/Halberd equipped) |

@@ -36,9 +36,8 @@ function findPath(sx, sy, tx, ty, ignoreVisibility = false, allowHazards = false
                     const tile = map[nx][ny];
                     const ent = getEntityAt(nx, ny);
                     const hasKey = player.inventory.some(i => i.name === 'Dungeon Key');
-                    const blockingTypes = ['wall', 'locked_door', 'shop', 'healer', 'blacksmith', 'wizard', 'bank', 'well', 'mayor', 'gambler', 'shrine'];
-                    if (!allowHazards) blockingTypes.push('lava', 'gas');
-                    const isPassable = !blockingTypes.includes(tile.type) || (tile.type === 'locked_door' && hasKey);
+                    const isPassable = !SOLID_TILES.has(tile.type) && (tile.type !== 'locked_door' || hasKey) &&
+                        (allowHazards || !['lava', 'gas'].includes(tile.type));
                     if ((ignoreVisibility || tile.explored) && (isPassable || (nx === tx && ny === ty)) && (!ent || !ent.isTownNPC || !ent.blocksMovement || (nx === tx && ny === ty))) {
                         visited.add(key);
                         queue.push({ x: nx, y: ny, path: [...curr.path, { x: nx, y: ny }] });
@@ -86,10 +85,10 @@ function findNearestUnexplored(sx, sy) {
                     const tile = map[nx][ny];
                     const ent = getEntityAt(nx, ny);
                     const hasKey = player.inventory.some(i => i.name === 'Dungeon Key');
-                    const blockingTypes = ['wall', 'locked_door', 'shop', 'healer', 'blacksmith', 'wizard', 'bank', 'well', 'mayor', 'gambler', 'shrine', 'lava', 'gas'];
-                    const isPassable = !blockingTypes.includes(tile.type) || (tile.type === 'locked_door' && hasKey);
+                    const isOpen = !SOLID_TILES.has(tile.type) && !['locked_door', 'lava', 'gas'].includes(tile.type);
+                    const isPassable = isOpen || (tile.type === 'locked_door' && hasKey);
                     // Path through explored floors, avoid blocking Town NPCs specifically
-                    if (((tile.explored && isPassable) || (!tile.explored && !blockingTypes.includes(tile.type))) && (!ent || !ent.isTownNPC || !ent.blocksMovement)) {
+                    if (((tile.explored && isPassable) || (!tile.explored && isOpen)) && (!ent || !ent.isTownNPC || !ent.blocksMovement)) {
                         queue.push({ x: nx, y: ny, path: [...curr.path, { x: nx, y: ny }] });
                     }
                 }
@@ -867,7 +866,7 @@ function updateVisibleMonsters() {
     let nowVisible = new Set();
     let newMonsterSpotted = false;
     for (let e of entities) {
-        if (!e.isPlayer && e.hp > 0 && map[e.x][e.y].visible) {
+        if (!e.isPlayer && !e.isTownNPC && !e.isMerchant && e.hp > 0 && map[e.x][e.y].visible) {
             // #43 Ambushers stay hidden until they spring
             if (e.ambushHidden) continue;
             nowVisible.add(e);

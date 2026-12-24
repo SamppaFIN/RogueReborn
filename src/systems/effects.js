@@ -51,6 +51,17 @@ function tickStatusTimers() {
     }
 }
 
+const AILMENT_TIMERS = ['poisonTimer', 'confusedTimer', 'blindTimer', 'paralyzedTimer'];
+
+function hasAilment() {
+    return AILMENT_TIMERS.some(timer => player[timer] > 0);
+}
+
+function cureAilments() {
+    AILMENT_TIMERS.forEach(timer => { player[timer] = 0; });
+    computeFOV(); // sight may have returned
+}
+
 function endFortitude() {
     player.maxHp -= player.fortitudeHp || 0;
     player.fortitudeHp = 0;

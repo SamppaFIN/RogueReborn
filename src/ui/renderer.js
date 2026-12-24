@@ -391,7 +391,7 @@ function render() {
                 }
 
                 if (tile.type === 'stairs_up' || tile.type === 'stairs_down') color = tile.visible ? COLORS.STAIRS : '#666';
-                if (tile.type === 'shop' || tile.type === 'healer' || tile.type === 'blacksmith' || tile.type === 'wizard' || tile.type === 'alchemist' || tile.type === 'trainer' || tile.type === 'bank' || tile.type === 'cartographer' || tile.type === 'altar' || tile.type === 'stash') {
+                if (TOWN_BUILDINGS[tile.type]) {
                     if (timeOfDay === 'Night' && tile.visible) color = '#f1c40f';
                     else if (tile.type === 'healer') color = tile.visible ? '#e74c3c' : '#666';
                     else if (tile.type === 'shop') color = tile.visible ? COLORS.GOLD : '#666';
@@ -406,7 +406,7 @@ function render() {
                         drawTileWall(ox, oy, tile.visible ? color : '#1a1a2e', TILE_SIZE, TILE_SIZE);
                     } else if (t === 'stairs_down' || t === 'stairs_up') {
                         drawTileStairs(ox, oy, color, TILE_SIZE, TILE_SIZE);
-                    } else if (['shop','healer','blacksmith','wizard','alchemist','trainer','bank','cartographer','altar','stash','mayor','gambler','shrine','guildhall'].includes(t)) {
+                    } else if (TOWN_BUILDINGS[t] || t === 'shrine') {
                         drawTileBuilding(ox, oy, tile.char, color, TILE_SIZE, TILE_SIZE);
                     } else if (t === 'lava') {
                         ctx.fillStyle = '#3a1500';
@@ -817,14 +817,9 @@ function render() {
                 if (itm) text = getItemName(itm);
                 else {
                     const mType = map[tx][ty].type;
-                    if (mType === 'shop') text = "Shop (S)";
-                    else if (mType === 'healer') text = "Innkeeper (H)";
-                    else if (mType === 'blacksmith') text = "Blacksmith (B)";
-                    else if (mType === 'wizard') text = "Wizard's Tower (W)";
-                    else if (mType === 'bank') text = "Bank (£)";
+                    if (TOWN_BUILDINGS[mType]) text = `${TOWN_BUILDINGS[mType].name} (${map[tx][ty].char})`;
                     else if (mType === 'well') text = "Town Well (O)";
-                    else if (mType === 'mayor') text = "Mayor's Office (M)";
-                    else if (mType === 'gambler') text = "Gambler's Den (G)";
+                    else if (mType === 'lore_altar') text = "Lore Altar (&)";
                     else if (mType === 'stairs_down') text = "Stairs Down (>)";
                     else if (mType === 'stairs_up') text = "Stairs Up (<)";
                     else if (mType === 'trap') text = map[tx][ty].hidden ? '' : `${map[tx][ty].trapKind} Trap (^)`;

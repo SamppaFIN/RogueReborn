@@ -196,7 +196,35 @@ function discoverLore(loreId) {
     }
 }
 
+/** An altar tells its story once and crumbles. */
+function readLoreAltar(tile) {
+    if ((player.discoveredLore || []).includes(tile.loreKey)) logMessage('You already know the story carved on this altar.', 'hint');
+    else discoverLore(tile.loreKey);
+    Object.assign(tile, { type: 'floor', char: CHARS.FLOOR, color: undefined });
+    logMessage('Ancient knowledge flows into you.', 'magic');
+    addXp(15);
+}
+
 // ─── NPC Quest Interaction ───
+
+const BOUNTY_TARGETS = ['Rat', 'Goblin', 'Kobold', 'Fire Hound', 'Orc'];
+
+/** The Mayor's bounty. The reward is paid at the kill; a new bounty is posted at sunrise. */
+function visitMayor() {
+    // Phase XII: Insane Mode — after Balrog slain, bump Mayor to activate
+    if (player.balrogSlain && !player.insaneMode) {
+        player.insaneMode = true;
+        logMessage('🔥 INSANE MODE ACTIVATED! Monsters are 1.5-2x stronger and drop 3x XP!', 'kill');
+        logMessage('💀 Entry to the Abyss descends... May the Champion survive!', 'damage');
+    } else if (bountyClaimed) {
+        logMessage(`Mayor says: "Excellent work! I will post a new bounty at sunrise."`, 'hint');
+    } else if (bountyTarget) {
+        logMessage(`Mayor says: "Have you slain the ${bountyTarget} yet?"`, 'hint');
+    } else {
+        bountyTarget = BOUNTY_TARGETS[Math.floor(Math.random() * BOUNTY_TARGETS.length)];
+        logMessage(`Mayor says: "150g to whoever slays a ${bountyTarget}!"`, 'magic');
+    }
+}
 
 function handleQuestNPC(npcType) {
     // Get all quests where this NPC is the giver

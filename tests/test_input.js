@@ -231,3 +231,45 @@ describe('Keys — Stairs', () => {
         }
     });
 });
+
+describe('Input — Clicked paths', () => {
+    // An open field; the player walks east from (10, 10) to (30, 10)
+    const walk = setup => {
+        const game = loadGame();
+        game.run(`startGame('Warrior'); currentFloor = 2; entities = [player]; items = [];
+            for (let x = 0; x < MAP_WIDTH; x++) for (let y = 0; y < MAP_HEIGHT; y++) map[x][y] = { type: x > 1 && x < 60 && y > 1 && y < 40 ? 'floor' : 'wall', char: '.', explored: true };
+            player.x = 10; player.y = 10; computeFOV(); ${setup} activePath = findPath(10, 10, 30, 10);
+            for (let i = 0; i < 60 && activePath; i++) { player.energy = 100; runLogicalTick(); }`);
+        return game;
+    };
+
+    it('the player walks the whole way', () => {
+        assertEqual(walk('').get('[player.x, player.y, activePath]').join(), '30,10,');
+    });
+
+    it('a monster stops the walk before it can attack', () => {
+        const game = walk(`const orc = new Entity(24, 10, 'o', '#fff', 'Orc', 20, 1, 0, 1); orc.sleeping = false; entities.push(orc); computeFOV();`);
+        const distance = 24 - game.get('player.x');
+        assert(distance >= 2 && distance < 14, `Stopped ${distance} tiles away`);
+    });
+
+    it('a new click in the middle of a walk is followed from where the player is', () => {
+        const game = loadGame();
+        game.run(`startGame('Warrior'); currentFloor = 2; entities = [player]; items = [];
+            for (let x = 0; x < MAP_WIDTH; x++) for (let y = 0; y < MAP_HEIGHT; y++) map[x][y] = { type: x > 1 && x < 60 && y > 1 && y < 40 ? 'floor' : 'wall', char: '.', explored: true };
+            player.x = 10; player.y = 10; computeFOV(); bufferedAction = { type: 'move', dx: 1, dy: 0 };
+            const click = (x, y) => ({ button: 0, clientX: 400 - cameraX + (x + 0.5) * TILE_SIZE, clientY: 300 - cameraY + (y + 0.5) * TILE_SIZE });
+            var at = click(4, 10);`);
+        game.canvas.fire('mousedown', game.get('at'));
+        game.run('for (let i = 0; i < 60 && activePath; i++) { player.energy = 100; runLogicalTick(); }');
+        assertEqual(game.get('[player.x, player.y]').join(), '4,10');
+    });
+
+    it('a teleport trap ends the walk where the player lands', () => {
+        const game = walk(`map[15][10] = { type: 'trap', hidden: true, trapKind: 'teleport', char: '.', explored: true };
+            var landed = null; const log = logMessage; logMessage = (m, c) => { if (m === 'You are teleported!') landed = [player.x, player.y].join(); log(m, c); };`);
+        const [x, y] = game.get('landed').split(',').map(Number);
+        assert(Math.abs(game.get('player.x') - x) <= 1 && Math.abs(game.get('player.y') - y) <= 1, 'Jumped back to the path');
+        assertEqual(game.get('activePath'), null);
+    });
+});

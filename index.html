@@ -289,6 +289,11 @@
             background: rgba(69, 162, 158, 0.1);
         }
 
+        .btn:disabled {
+            opacity: 0.4;
+            pointer-events: none;
+        }
+
         .shop-btn {
             padding: 5px 10px;
             font-size: 0.9rem;
@@ -811,6 +816,7 @@
             <p>Rest your weary bones safely.</p>
             <div style="margin: 20px 0;">
                 <p>Full Heal & Rest: <span style="color: #f1c40f;">20g</span></p>
+                <p style="font-size: 0.9em; color: #888;">Heals you, fills your stomach and cures poison, confusion and blindness.</p>
             </div>
             <button class="btn shop-btn" onclick="buyHeal()">Pay 20g & Rest</button>
             <button class="btn" style="margin-top: 10px;" onclick="closeInnkeeper()">Leave [Esc]</button>
@@ -958,7 +964,7 @@
             
             <div style="border: 1px solid #1f2833; padding: 15px; margin: 20px 0; background: #0b0c10; text-align: left;">
                 <h3 style="margin-top: 0; color: #f1c40f;">Dungeon Intel (100g)</h3>
-                <p id="cart-intel-text" style="color: #888; font-style: italic;">"Pay me, and I'll tell you what hazards lie ahead..."</p>
+                <p id="cart-intel-text" style="color: #c5c6c7; line-height: 1.5;"></p>
                 <button class="btn shop-btn" id="btn-buy-intel" onclick="buyIntel()" style="width: 100%; margin-top: 10px;">Buy Intel</button>
             </div>
 
@@ -1055,7 +1061,9 @@
             <button onclick="closeRelicAltar()"
                 style="position: absolute; top: 10px; right: 10px; background: transparent; border: none; color: #9b59b6; font-size: 1.5rem; cursor: pointer;">&times;</button>
             <h2 style="color: #9b59b6; text-shadow: 0 0 20px rgba(155, 89, 182, 0.5);">RELIC ALTAR</h2>
-            <p>Purify cursed artifacts using Magic Components.</p>
+            <p>Burn away curses with Magic Components: 1 for ordinary gear, 3 for an artifact.</p>
+            <p style="font-size: 0.9em; color: #888;">Purified gear can be taken off, and bonuses the curse had reversed are restored.</p>
+            <p>Your Magic Components: <span id="altarComponents" style="color: #bd93f9; font-weight: bold;">0</span></p>
             <ul class="shop-list" id="altarItems" style="max-height: 250px; margin: 20px 0;">
                 <!-- JS fills this -->
             </ul>
@@ -1182,25 +1190,26 @@
 
     <!-- Module Loading Order (Surgical Refactoring v3) -->
     <script src="src/data/constants.js?v=3"></script>
-    <script src="src/data/enemies.js?v=4"></script>
+    <script src="src/data/enemies.js?v=5"></script>
     <script src="src/data/items.js?v=4"></script>
     <script src="src/data/quest_db.js?v=2"></script>
     <script src="src/data/lore.js?v=2"></script>
+    <script src="src/data/buildings.js?v=1"></script>
     <script src="src/data/skill_trees.js?v=3"></script>
-    <script src="src/ui/shops.js?v=9"></script>
-    <script src="src/ui/renderer.js?v=7"></script>
-    <script src="src/systems/combat.js?v=9"></script>
-    <script src="src/systems/effects.js?v=2"></script>
+    <script src="src/ui/shops.js?v=10"></script>
+    <script src="src/ui/renderer.js?v=8"></script>
+    <script src="src/systems/combat.js?v=10"></script>
+    <script src="src/systems/effects.js?v=3"></script>
     <script src="src/systems/skills.js?v=4"></script>
-    <script src="src/systems/quests.js?v=3"></script>
-    <script src="src/systems/ai.js?v=5"></script>
+    <script src="src/systems/quests.js?v=4"></script>
+    <script src="src/systems/ai.js?v=6"></script>
     <script src="src/world/vaults.js?v=2"></script>
-    <script src="src/world/generation.js?v=7"></script>
+    <script src="src/world/generation.js?v=8"></script>
     <script src="src/systems/autoplay.js?v=3"></script>
     <script src="src/ui/mobile_controls.js?v=3"></script>
-    <script src="src/systems/save.js?v=2"></script>
+    <script src="src/systems/save.js?v=3"></script>
     <script src="engine.js?v=16"></script>
-    <script src="src/ui/input.js?v=5"></script>
+    <script src="src/ui/input.js?v=6"></script>
     <script>
         window.mobileControlsVisible = true; // Global state for persistence
 

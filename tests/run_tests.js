@@ -97,6 +97,7 @@ function loadGameContext() {
         'src/data/constants.js',
         'src/data/enemies.js',
         'src/data/items.js',
+        'src/data/buildings.js',
         'src/data/skill_trees.js',
         'src/ui/renderer.js', // Particle, used by monster speech
         'src/systems/combat.js',
@@ -221,6 +222,7 @@ const testFiles = [
     'tests/test_effects.js',
     'tests/test_skills.js',
     'tests/test_input.js',
+    'tests/test_town.js',
     'tests/test_save.js'
 ];
 
