@@ -824,6 +824,7 @@ function executeBreathAttack(attacker) {
     dirs.forEach(d => targets.push({x: player.x + d.dx, y: player.y + d.dy}));
 
     targets.forEach(t => {
+        if (gameState === 'PLAYER_DEAD') return; // a Balrog caught in its own flames is no victory for the dead
         // Visuals
         const pColor = attacker.element === 'fire' ? '#e67e22' : attacker.element === 'ice' ? '#3498db' : '#2ecc71';
         spawnParticle(t.x, t.y, '*', pColor);

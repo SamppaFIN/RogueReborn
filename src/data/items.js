@@ -242,7 +242,7 @@ const EGO_SUFFIXES = [
 ];
 
 function applyEgo(item) {
-    if (item.artifact) return item;
+    if (item.artifact || item.type === 'key') return item; // a key by another name opens nothing
 
     // #31 Initialize Durability for Equipment
     if (['weapon', 'armor', 'helm', 'shield', 'ring', 'amulet'].includes(item.type)) {

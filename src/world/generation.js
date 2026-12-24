@@ -378,10 +378,11 @@ function generateDungeon() {
                 }
             }
             
-            // Scatter a key in the dungeon to open the vault
+            // Scatter a key in the dungeon to open the vault, not inside it
+            const inVault = (x, y) => x >= vRoom.x && x < vRoom.x + vRoom.w && y >= vRoom.y && y < vRoom.y + vRoom.h;
             let kx, ky, tries = 0;
             do { kx = Math.floor(Math.random() * MAP_WIDTH); ky = Math.floor(Math.random() * MAP_HEIGHT); tries++; }
-            while (tries < 60 && map[kx][ky].type !== 'floor');
+            while (tries < 60 && (map[kx][ky].type !== 'floor' || inVault(kx, ky)));
             if (tries < 60) items.push({ x: kx, y: ky, ...ITEM_DB.find(i => i.name === 'Dungeon Key') });
 
             logMessage("You feel a strange magical presence...", "magic");
@@ -422,9 +423,21 @@ function generateDungeon() {
     }
 
     clearStartTile();
+    clearMerchantTiles();
 
     // Phase XI: Level Feeling — convey danger/specialness of this floor
     if (connected) emitLevelFeeling();
+}
+
+/** Nobody could pick up an item that lies under a merchant, so it is moved next to them. */
+function clearMerchantTiles() {
+    for (const merchant of entities.filter(e => e.isMerchant)) {
+        // A guard may stand there: it can be killed, the merchant cannot
+        const beside = ALL_DIRECTIONS.map(([dx, dy]) => ({ x: merchant.x + dx, y: merchant.y + dy }))
+            .find(p => map[p.x][p.y].type === 'floor' && !getMerchantAt(p.x, p.y));
+        if (!beside) continue;
+        items.filter(i => i.x === merchant.x && i.y === merchant.y).forEach(i => { i.x = beside.x; i.y = beside.y; });
+    }
 }
 
 function generateHazards(rooms) {    

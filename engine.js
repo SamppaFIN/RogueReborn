@@ -534,10 +534,9 @@ function isInCorridor(x, y) {
  */
 function runLogicalTick() {
     const isAutoPlay = typeof window.isAutoPlayActive !== 'undefined' && window.isAutoPlayActive;
-    const isModalState = gameState === 'LEVEL_UP' || gameState === 'SHOP' || gameState === 'INNKEEPER';
     if (gameState !== 'PLAYING') {
         // Autoplay answers menus itself, but the world stays paused: no energy, timers or monsters
-        if (isAutoPlay && isModalState) processAutoPlay();
+        if (isAutoPlay && AUTOPLAY_STATES.has(gameState)) processAutoPlay();
         return;
     }
 
@@ -574,6 +573,7 @@ function runLogicalTick() {
                 const prevX = player.x, prevY = player.y;
                 const prevEnergy = player.energy;
                 if (typeof processAutoPlay === 'function') processAutoPlay();
+                autoplayCloseOwnWindow();
                 // If autoplay didn't consume any energy (e.g. walked into wall or yielding to auto-explore),
                 // we check if it yielded to isAutoExploring.
                 if (player.energy >= prevEnergy) {
@@ -618,6 +618,7 @@ function runLogicalTick() {
 
         // 3. Process Monsters
         for (let e of entities) {
+            if (gameState === 'PLAYER_DEAD' || gameState === 'VICTORY') return; // the game is over
             if (!e.isPlayer && e.hp > 0 && e.blocksMovement) {
                 if (e.baseName === 'Balrog' && e.hp < 150 && !knowsBinding()) e.hp = Math.min(150, e.hp + 2);
                 
@@ -637,7 +638,7 @@ function runLogicalTick() {
         }
 
         // Stop fast-ticking if we're no longer in an auto mode
-        if (!isAutoRunning && !isAutoExploring && !isResting && (!activePath || activePath.length === 0)) {
+        if (!isAutoRunning && !isAutoExploring && !isResting && (!activePath || activePath.length === 0) && !(isAutoPlay && autoplayIsTravelling())) {
             break;
         }
     }
@@ -804,8 +805,7 @@ function gameLoop(timestamp) {
     }
 
     const isAutoPlay = typeof window.isAutoPlayActive !== 'undefined' && window.isAutoPlayActive;
-    const isModalState = gameState === 'LEVEL_UP' || gameState === 'SHOP' || gameState === 'INNKEEPER';
-    if (gameState !== 'PLAYING' && !(isAutoPlay && isModalState)) {
+    if (gameState !== 'PLAYING' && !(isAutoPlay && AUTOPLAY_STATES.has(gameState))) {
         // Menus pause the game: no timers may advance here.
         requestAnimationFrame(gameLoop);
         return;

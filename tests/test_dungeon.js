@@ -55,6 +55,30 @@ describe('Dungeon — Monsters', () => {
         }
     });
 
+    it('large monsters strike back on every side, also where there is no room to move', () => {
+        for (const [dx, dy] of [[-1, -1], [0, -1], [1, -1], [2, -1], [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [-1, 2], [-1, 1], [-1, 0]]) {
+            const fight = roomOn(3, `for (const column of map) for (const t of column) t.type = 'wall'; for (const [x, y] of [[20, 20], [21, 20], [20, 21], [21, 21]]) map[x][y].type = 'floor';
+                const e = new Entity(20, 20, 'B', '#f00', 'Big Brute', 5000, 20, 0, 10); e.w = e.h = 2; entities.push(e); player.x = 20 + ${dx}; player.y = 20 + ${dy}; map[player.x][player.y].type = 'floor';
+                player.hp = player.maxHp = 9999; player.def = 0; computeFOV(); for (let i = 0; i < 30; i++) processMonsterAI(e);`);
+            assertGreater(9999, fight.get('player.hp'), `Never hit a player at ${dx},${dy}`);
+        }
+    });
+
+    it('a key is always just a Dungeon Key', () => {
+        const names = game.get(`(() => { const names = new Set(); for (let i = 0; i < 300; i++) names.add(applyEgo({ ...ITEM_DB.find(i => i.type === 'key') }).name); return [...names].join(); })()`);
+        assertEqual(names, 'Dungeon Key');
+    });
+
+    it('nothing lies under a merchant, and the dead do not win', () => {
+        game.run(`window.isBloodMoon = false; currentFloor = 6; var merchants = 0, under = 0;
+            for (let i = 0; i < 300; i++) { generateDungeon(); for (const m of entities.filter(e => e.isMerchant)) { merchants++; if (items.some(i => i.x === m.x && i.y === m.y)) under++; } }`);
+        assertGreater(game.get('merchants'), 30);
+        assertEqual(game.get('under'), 0);
+        // Its breath kills the player first and then the Balrog itself
+        const last = roomOn(10, `const b = new Entity(21, 20, 'B', '#f00', 'The Balrog', 1, 500, 0, 10); b.baseName = 'Balrog'; b.element = 'fire'; entities.push(b); executeBreathAttack(b);`);
+        assertEqual(last.get('gameState'), 'PLAYER_DEAD');
+    });
+
     it('a vault is never built over the boss', () => {
         game.run(`window.isBloodMoon = false; currentFloor = 9; var gone = 0, vaults = 0;
             for (let i = 0; i < 250; i++) { generateDungeon();

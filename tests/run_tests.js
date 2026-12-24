@@ -228,6 +228,7 @@ const testFiles = [
     'tests/test_town.js',
     'tests/test_lore.js',
     'tests/test_dungeon.js',
+    'tests/test_autoplay.js',
     'tests/test_save.js'
 ];
 

@@ -511,8 +511,10 @@ function processMonsterAI(e) {
         return;
     }
 
-    const dx = player.x - e.x;
-    const dy = player.y - e.y;
+    // Measured from the nearest tile of its body: a large monster reaches as far on every side
+    const nearest = (from, size, at) => Math.max(from, Math.min(at, from + size - 1));
+    const dx = player.x - nearest(e.x, e.w || 1, player.x);
+    const dy = player.y - nearest(e.y, e.h || 1, player.y);
     let dist = Math.abs(dx) + Math.abs(dy);
     let visible = (map[e.x] && map[e.x][e.y]) ? map[e.x][e.y].visible : false;
 
@@ -790,7 +792,10 @@ function processMonsterAI(e) {
         let mdx = 0; let mdy = 0;
         if (Math.abs(dx) > Math.abs(dy)) mdx = Math.sign(dx);
         else mdy = Math.sign(dy);
+        const from = [e.x, e.y].join();
         attemptAction(e, { type: 'move', dx: mdx, dy: mdy });
+        // No room to come beside the player: strike diagonally, as the player does
+        if (Math.abs(dx) === 1 && Math.abs(dy) === 1 && from === [e.x, e.y].join()) attemptAction(e, { type: 'move', dx, dy });
     } else {
         // Investigating Noise or Memory
         if (e.lastSeenPlayerPos) {
