@@ -94,7 +94,7 @@ Rogue Reborn features **96 items** across weapons, armor, shields, rings, amulet
 | Greater Healing | 5 | Heal 75 HP | 100g |
 | Full Healing | 8 | Heal 250 HP | 300g |
 | Poison | 2 | 10-turn poison DOT | 5g |
-| Slowness | 3 | -3 Speed | 5g |
+| Slowness | 3 | -3 Speed for 20 turns | 5g |
 | Experience | 5 | Gain enough XP to level up | 500g |
 | Confusion | 2 | 10-turn confusion | 5g |
 | Blindness | 2 | 8-turn blindness (FOV = 2) | 5g |

@@ -62,6 +62,21 @@ function getEntityInWay(entity, x, y) {
     return inWay.find(e => e.isPlayer) || inWay[0];
 }
 
+/** Merchants do not block monsters, but the player stops to trade. */
+function getMerchantAt(x, y) {
+    return entities.find(e => e.isMerchant && e.x === x && e.y === y);
+}
+
+/** Opens a secret wall. A cache hides an item. */
+function revealSecret(x, y) {
+    const tile = map[x][y];
+    Object.assign(tile, { type: 'floor', char: CHARS.FLOOR, secret: false });
+    logMessage(tile.secretCache ? 'You find a secret cache!' : 'You find a secret passageway!', 'magic');
+    spawnParticle(x, y, 'SECRET!', '#f1c40f');
+    if (tile.secretCache) spawnRandomItemAt(x, y);
+    tile.secretCache = false;
+}
+
 function getItemAt(x, y) {
     return items.find(i => i.x === x && i.y === y);
 }
@@ -79,10 +94,7 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
             const x = entity.x + dx, y = entity.y + dy;
             const tile = map[x] && map[x][y];
             if (!tile || (tile.type !== 'secret_wall' && !tile.secret)) continue;
-            Object.assign(tile, { type: 'floor', char: CHARS.FLOOR, secret: false });
-            logMessage(tile.secretCache ? 'You find a secret cache!' : 'You find a secret passageway!', 'magic');
-            spawnParticle(entity.x, entity.y, 'SECRET!', '#f1c40f');
-            if (tile.secretCache) spawnRandomItemAt(x, y);
+            revealSecret(x, y);
             found = true;
         }
         if (found) computeFOV();
@@ -119,7 +131,7 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
             }
         }
 
-        const targetEntity = getEntityInWay(entity, tx, ty);
+        const targetEntity = getEntityInWay(entity, tx, ty) || (entity === player && getMerchantAt(tx, ty));
         if (targetEntity) {
             // Interact with NPCs
             if (targetEntity.isTownNPC) {
@@ -158,17 +170,14 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
                 return;
             }
 
-            // #40 Goblin Merchant bump-to-trade
+            // #40 Merchants — bump to trade
             if (targetEntity.isMerchant) {
                 isAutoRunning = false;
-                // Offer random dungeon items to buy
-                const merchantItems = ITEM_DB.filter(i => (i.minFloor || 1) <= currentFloor + 2 && !['key'].includes(i.type)).sort(() => Math.random()-0.5).slice(0,4);
-                let msg = 'Goblin Merchant: ';
-                merchantItems.forEach((itm, ii) => msg += `[${ii+1}] ${itm.name} (${itm.cost}g) `);
-                logMessage(msg, 'magic');
-                // Quick buy: press 1-4 (handled via global gmState)
-                player._merchantItems = merchantItems;
-                player._merchantMode = true;
+                activePath = null;
+                targetEntity.goods = targetEntity.goods || ITEM_DB.filter(i => i.cost && !i.artifact && i.type !== 'key' &&
+                    (i.minFloor || 1) <= currentFloor + 2).sort(() => Math.random() - 0.5).slice(0, 4).map(i => ({ ...i }));
+                logMessage(`${targetEntity.name}: "Best prices this deep! The only prices, too."`, 'magic');
+                openShop(targetEntity.goods, targetEntity.name);
                 entity.energy -= energyCost;
                 return;
             }
@@ -185,13 +194,9 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
         const mapTile = map[tx][ty];
 
         // #30 Secret Door detection
-        if (entity.isPlayer && mapTile.type === 'wall' && mapTile.secret) {
+        if (entity.isPlayer && (mapTile.type === 'secret_wall' || (mapTile.type === 'wall' && mapTile.secret))) {
             if (Math.random() < 0.25) {
-                mapTile.secret = false;
-                mapTile.type = 'floor';
-                mapTile.char = CHARS.FLOOR;
-                logMessage("You've discovered a secret passageway!", 'magic');
-                spawnParticle(tx, ty, 'SECRET!', '#f1c40f');
+                revealSecret(tx, ty);
                 computeFOV();
                 entity.energy -= energyCost;
                 return;
@@ -203,7 +208,7 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
             activePath = null;
 
             if (entity.isPlayer) {
-                if (mapTile.type === 'wall') {
+                if (mapTile.type === 'wall' || mapTile.type === 'secret_wall') {
                     if (currentFloor === 0) {
                         logMessage("These walls are made of ancient, indestructible stone.", "hint");
                     } else {
@@ -211,6 +216,7 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
                         spawnParticle(tx, ty, `${mapTile.digCount}/10`, "#7f8c8d");
                         
                         if (mapTile.digCount >= 10) {
+                            if (mapTile.type === 'secret_wall') revealSecret(tx, ty);
                             mapTile.type = 'floor';
                             mapTile.char = CHARS.FLOOR;
                             mapTile.color = undefined;
@@ -335,7 +341,9 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
                 logMessage("The floor gives way! You fall!", 'damage');
                 spawnParticle(tx, ty, 'FALL!', '#888');
                 player.hp -= 5;
-                checkStairs(tx, ty, true); // force descend
+                activePath = null;
+                if (player.hp <= 0) { showGameOverModal('Fall'); return; }
+                descend(`You land on Dungeon Level ${currentFloor + 1}.`);
                 return;
             }
 
@@ -366,9 +374,19 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
     }
 }
 
+function descend(message) {
+    currentFloor++;
+    player.maxFloor = Math.max(player.maxFloor || 0, currentFloor);
+    logMessage(message, 'pickup');
+    generateDungeon();
+    if (typeof onFloorReached === 'function') onFloorReached(currentFloor);
+    computeFOV();
+    updateUI();
+}
+
 function checkStairs(x, y, force = false) {
     if (!force) {
-        isAutoRunning = false;
+        if (map[x][y].type.startsWith('stairs')) isAutoRunning = false;
         if (isAutoExploring) activePath = null; // looks around again after every step; a clicked path goes on
         if (map[x][y].type === 'stairs_down') {
             logMessage(`There are stairs here. Press '>' or 'Enter' to descend.`, 'hint');
@@ -377,19 +395,8 @@ function checkStairs(x, y, force = false) {
         }
         return;
     }
-    const tile = map[x][y];
-    // DEBUG: console.log(`Checking stairs at ${x},${y}: ${tile.type}`);
     if (map[x][y].type === 'stairs_down') {
-        currentFloor++;
-        if (currentFloor > (player.maxFloor || 0)) {
-            player.maxFloor = currentFloor;
-        }
-        console.log(`(DEBUG) Descending to Floor ${currentFloor}`);
-        logMessage(`You dive to Dungeon Level ${currentFloor}.`, 'pickup');
-        generateDungeon();
-        if (typeof onFloorReached === 'function') onFloorReached(currentFloor);
-        computeFOV();
-        updateUI();
+        descend(`You dive to Dungeon Level ${currentFloor + 1}.`);
     } else if (map[x][y].type === 'stairs_up') {
         if (currentFloor === 1) {
             currentFloor = 0;
@@ -406,21 +413,12 @@ function checkStairs(x, y, force = false) {
     }
 }
 
+/** A run ends where a wall beside the player opens: at a junction, a door or a room. */
 function checkAutoRunStop(x, y) {
     if (!isAutoRunning) return;
-
-    // Stop on intersections (openness)
-    let openPaths = 0;
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-    for (let d of dirs) {
-        const nx = x + d[0]; const ny = y + d[1];
-        if (nx >= 0 && nx < MAP_WIDTH && ny >= 0 && ny < MAP_HEIGHT) {
-            if (map[nx][ny].type !== 'wall') openPaths++;
-        }
-    }
-
-    // Narrow corridors have ~3 open spaces. Open rooms have ~8. T-junctions ~5.
-    if (openPaths > 4) isAutoRunning = false;
+    const isOpen = (a, b) => !!map[a] && !!map[a][b] && !SOLID_TILES.has(map[a][b].type);
+    if ([[-runDirY, runDirX], [runDirY, -runDirX]].some(([sx, sy]) =>
+        isOpen(x + sx, y + sy) && !isOpen(x - runDirX + sx, y - runDirY + sy))) isAutoRunning = false;
 }
 
 function collectItems(x, y) {
@@ -442,20 +440,10 @@ function collectItems(x, y) {
             player.gold += found;
             logMessage(`You pick up ${found} gold.`, 'pickup');
         } else if (item.effect === 'lore_note') {
-            // Phase XI: Scattered Notes — give a random lore fragment
-            if (typeof RANDOM_LORE_POOL !== 'undefined' && RANDOM_LORE_POOL.length > 0) {
-                const key = RANDOM_LORE_POOL[Math.floor(Math.random() * RANDOM_LORE_POOL.length)];
-                const frag = LORE_FRAGMENTS[key];
-                if (frag) {
-                    logMessage(`📜 ${frag.title}: "${frag.text}"`, 'magic');
-                    if (!player.discoveredLore) player.discoveredLore = [];
-                    if (!player.discoveredLore.includes(key)) player.discoveredLore.push(key);
-                }
-            }
-            logMessage(`You pick up a scattered note and read it.`, 'pickup');
+            readScatteredNote();
         } else if (item.type === 'material') {
-            // Phase XII: Skip scrap materials — never pick up (no inventory space wasted)
-            logMessage(`You ignore the ${item.name} — it's not worth carrying.`, 'hint');
+            addMaterial(item.name);
+            logMessage(`You put the ${item.name} in your pouch (${materialCount(item.name)}).`, 'pickup');
         } else {
             if (player.inventory.length < 30) {
                 player.inventory.push(item);
@@ -511,6 +499,7 @@ function getEffectiveDef() {
 
 function getEffectiveSpeed() {
     let spd = player.speed + equipmentBonus('speedBonus') - equipmentBonus('speedPenalty');
+    if (player.slowedTimer > 0) spd -= 3;
     // #19 Berserk Speed
     if (player.berserkTimer > 0) spd += 5;
     // Haste (potion/wand) — a temporary bonus, never written into player.speed
@@ -979,13 +968,15 @@ function handleMonsterDeath(defender) {
     }
     
     // === THE NAMELESS ONE KILL — Abyss Conquered ===
-    if (defender.name === 'The Nameless One') {
+    if ((defender.baseName || defender.name) === 'The Nameless One') {
         if (typeof onMonsterKilled === 'function') onMonsterKilled(defender.name);
         
         logMessage('☠☠☠ THE NAMELESS ONE IS DESTROYED! THE ABYSS COLLAPSES!', 'kill');
         logMessage('👑 You are the SUPREME CHAMPION — Master of the Abyss!', 'magic');
         
         player.abyssConquered = true;
+        discoverLore('lore_epilogue');
+        showStory('lore_epilogue');
         
         // Drop Silmaril Shard
         const silmaril = ITEM_DB.find(i => i.name === 'Silmaril Shard');
@@ -1017,7 +1008,7 @@ function handleMonsterDeath(defender) {
     logMessage(`${defender.name} is destroyed.`, 'kill');
     
     // Phase IV: AI Reputation tracking
-    let baseName = defender.name.replace('Elite ', '').replace('Mini-Boss ', '').replace('Hoarder ', '');
+    let baseName = defender.baseName || defender.name.replace('Elite ', '').replace('Mini-Boss ', '').replace('Hoarder ', '');
     if (!player.killsByType) player.killsByType = {};
     player.killsByType[baseName] = (player.killsByType[baseName] || 0) + 1;
     
@@ -1216,7 +1207,7 @@ function useItem(index) {
         if (item.cursed) logMessage(`The ${getItemName(item)} binds to you! It is cursed!`, 'damage');
         else {
             let equipMsg = `You equip ${getItemName(item)}.`;
-            if (item.artifact) equipMsg = `âœ¨ You wield ${getItemName(item)}! A legendary weapon!`;
+            if (item.artifact) equipMsg = `✨ You wield ${getItemName(item)}! A legendary weapon!`;
             logMessage(equipMsg, item.artifact ? 'kill' : 'magic');
         }
         updateUI();
@@ -1516,40 +1507,6 @@ function useItem(index) {
     }
 // Consumables
     
-    // Scrap Metal: 25% chance to upgrade armor +1 DEF
-    if (item.name === 'Scrap Metal') {
-        if (player.equipment.armor && Math.random() < 0.25) {
-            player.equipment.armor.defBonus = (player.equipment.armor.defBonus || 0) + 1;
-            player.equipment.armor.identified = true;
-            logMessage("You hammer the Scrap Metal onto your armor. It feels stronger! (+1 DEF)", 'magic');
-            spawnParticle(player.x, player.y, 'SMITH!', '#3498db');
-        } else {
-            logMessage("You try to reinforce your armor, but the scrap crumbles uselessly.", 'hint');
-        }
-        player.inventory.splice(index, 1);
-        updateUI();
-        return;
-    }
-
-    // Magic Component: upgrade weapon with random elemental effect
-    if (item.name === 'Magic Component') {
-        const elements = ['fire', 'ice', 'lightning', 'poison', 'holy'];
-        const ele = elements[Math.floor(Math.random() * elements.length)];
-        if (player.equipment.weapon) {
-            player.equipment.weapon.element = ele;
-            player.equipment.weapon.identified = true;
-            logMessage("The Magic Component glows and infuses your weapon with " + ele + "!", 'magic');
-            spawnParticle(player.x, player.y, ele.toUpperCase() + '!', '#bd93f9');
-        } else {
-            logMessage("You hold the component but have no weapon to enchant.", 'hint');
-            player.inventory.splice(index, 1);
-            updateUI();
-            return;
-        }
-        player.inventory.splice(index, 1);
-        updateUI();
-        return;
-    }
 if (item.type === 'ammo') {
         player.ammo = (player.ammo || 0) + (item.amount || 20);
         logMessage(`You add ${item.amount} arrows to your quiver. (Total: ${player.ammo})`, 'pickup');
@@ -1604,7 +1561,7 @@ if (item.type === 'ammo') {
         else logMessage("Nothing happens.", "hint");
         updateUI();
     } else if (item.effect === 'slow') {
-        player.speed = Math.max(2, player.speed - 3);
+        slowPlayer(20);
         spawnParticle(player.x, player.y, "Slow!", '#3498db');
         logMessage(`You drink ${getItemName(item)}... You feel sluggish.`, 'damage');
     } else if (item.effect === 'confuse_self') {
@@ -1673,7 +1630,7 @@ if (item.type === 'ammo') {
             return; // Don't consume
         }
     } else if (item.effect === 'confuse_monster') {
-        // Scroll of Confusion â€” confuses nearest visible monster
+        // Scroll of Confusion — confuses nearest visible monster
         const nearestVis = visibleMonstersInSight()
             .sort((a,b) => (Math.abs(a.x-player.x)+Math.abs(a.y-player.y)) - (Math.abs(b.x-player.x)+Math.abs(b.y-player.y)))[0];
         if (nearestVis) {
@@ -1717,7 +1674,7 @@ if (item.type === 'ammo') {
             entities.push(e);
         }
     } else if (item.effect === 'haste_self') {
-        // Phase V â€” Wand of Haste: self-speed buff
+        // Phase V — Wand of Haste: self-speed buff
         item.charges = (item.charges || 1) - 1;
         player.hasteBonus = Math.max(player.hasteBonus || 0, 4);
         player.hasteTimer = (player.hasteTimer || 0) + 15;
@@ -1726,7 +1683,7 @@ if (item.type === 'ammo') {
         if (item.charges <= 0) { logMessage(`${item.name} crumbles.`, 'damage'); player.inventory.splice(index, 1); }
         updateUI(); return;
     } else if (item.effect === 'teleport_self') {
-        // Phase V â€” Wand of Teleportation
+        // Phase V — Wand of Teleportation
         item.charges = (item.charges || 1) - 1;
         let rx, ry, tries = 0;
         do { rx = Math.floor(Math.random() * MAP_WIDTH); ry = Math.floor(Math.random() * MAP_HEIGHT); tries++; }
@@ -1770,7 +1727,7 @@ if (item.type === 'ammo') {
             logMessage(`You read the ${getItemName(item)}... but hold no weapon! Wasted.`, 'damage');
         }
     } else if (item.effect === 'fireball_aoe') {
-        // Phase V â€” Scroll of Fireball: AoE around player
+        // Phase V — Scroll of Fireball: AoE around player
         logMessage(`You read the ${getItemName(item)}! FIREBALL!`, 'damage');
         let aoeKills = 0;
         for (const e of [...entities]) {
@@ -1787,7 +1744,7 @@ if (item.type === 'ammo') {
         spawnParticle(player.x, player.y, '\uD83D\uDD25 FIREBALL!', '#e67e22');
         if (aoeKills > 1) logMessage(`${aoeKills} enemies consumed by fire!`, 'kill');
     } else if (item.effect === 'frost_nova') {
-        // Phase V â€” Scroll of Frost Nova: freeze all adjacent enemies
+        // Phase V — Scroll of Frost Nova: freeze all adjacent enemies
         logMessage(`You read the ${getItemName(item)}! FROST NOVA!`, 'magic');
         for (const e of entities) {
             if (!e.isPlayer && e.hp > 0) {

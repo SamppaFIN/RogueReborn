@@ -798,7 +798,7 @@
         <div class="modal-content" style="width: 500px; position: relative;">
             <button onclick="closeShop()"
                 style="position: absolute; top: 10px; right: 10px; background: transparent; border: none; color: #e74c3c; font-size: 1.5rem; cursor: pointer;">&times;</button>
-            <h2 style="color: #f1c40f; text-shadow: 0 0 20px rgba(241, 196, 15, 0.5);">TOWN SHOP</h2>
+            <h2 id="shopTitle" style="color: #f1c40f; text-shadow: 0 0 20px rgba(241, 196, 15, 0.5);">TOWN SHOP</h2>
             <p>Your Gold: <span id="shopGold" style="color: #f1c40f; font-weight: bold;">0</span></p>
             <ul class="shop-list" id="shopItems">
                 <!-- Injected via JS -->
@@ -1042,19 +1042,6 @@
         </div>
     </div>
 
-    <!-- Lore Modal -->
-    <div id="loreModal" class="modal">
-        <div class="modal-content" style="width: 500px; position: relative; border-color: #f1c40f;">
-            <button onclick="closeLore()"
-                style="position: absolute; top: 10px; right: 10px; background: transparent; border: none; color: #f1c40f; font-size: 1.5rem; cursor: pointer;">&times;</button>
-            <h2 id="loreTitle" style="color: #f1c40f; text-shadow: 0 0 20px rgba(241, 196, 15, 0.5);">Item Lore</h2>
-            <div style="border: 1px solid #f1c40f; padding: 20px; margin: 20px 0; background: #0b0c10; text-align: left; line-height: 1.6;">
-                <p id="loreText" style="color: #c5c6c7; font-style: italic;"></p>
-            </div>
-            <button class="btn" onclick="closeLore()">Back [Esc]</button>
-        </div>
-    </div>
-
     <!-- Relic Altar Modal -->
     <div id="relicAltarModal" class="modal">
         <div class="modal-content" style="width: 500px; position: relative; border-color: #9b59b6;">
@@ -1189,27 +1176,42 @@
     </div>
 
     <!-- Module Loading Order (Surgical Refactoring v3) -->
+    <!-- Lore Modal -->
+    <div id="loreModal" class="modal">
+        <div class="modal-content" style="width: 500px; position: relative; border-color: #f1c40f;">
+            <button onclick="closeLore()"
+                style="position: absolute; top: 10px; right: 10px; background: transparent; border: none; color: #f1c40f; font-size: 1.5rem; cursor: pointer;">&times;</button>
+            <h2 id="loreTitle" style="padding: 0 20px; color: #f1c40f; text-shadow: 0 0 20px rgba(241, 196, 15, 0.5);">Item Lore</h2>
+            <div style="border: 1px solid #f1c40f; padding: 20px; margin: 20px 0; background: #0b0c10; text-align: left; line-height: 1.6;">
+                <p id="loreText" style="color: #c5c6c7; font-style: italic;"></p>
+            </div>
+            <button class="btn" onclick="closeLore()">Close</button>
+        </div>
+    </div>
+
     <script src="src/data/constants.js?v=3"></script>
-    <script src="src/data/enemies.js?v=5"></script>
+    <script src="src/data/enemies.js?v=6"></script>
     <script src="src/data/items.js?v=4"></script>
-    <script src="src/data/quest_db.js?v=2"></script>
-    <script src="src/data/lore.js?v=2"></script>
-    <script src="src/data/buildings.js?v=1"></script>
+    <script src="src/data/quest_db.js?v=3"></script>
+    <script src="src/data/lore.js?v=3"></script>
+    <script src="src/data/codex.js?v=1"></script>
+    <script src="src/data/buildings.js?v=2"></script>
     <script src="src/data/skill_trees.js?v=3"></script>
-    <script src="src/ui/shops.js?v=10"></script>
-    <script src="src/ui/renderer.js?v=8"></script>
-    <script src="src/systems/combat.js?v=10"></script>
-    <script src="src/systems/effects.js?v=3"></script>
+    <script src="src/ui/shops.js?v=11"></script>
+    <script src="src/ui/renderer.js?v=9"></script>
+    <script src="src/systems/combat.js?v=11"></script>
+    <script src="src/systems/materials.js?v=1"></script>
+    <script src="src/systems/effects.js?v=4"></script>
     <script src="src/systems/skills.js?v=4"></script>
-    <script src="src/systems/quests.js?v=4"></script>
-    <script src="src/systems/ai.js?v=6"></script>
+    <script src="src/systems/quests.js?v=5"></script>
+    <script src="src/systems/ai.js?v=7"></script>
     <script src="src/world/vaults.js?v=2"></script>
-    <script src="src/world/generation.js?v=8"></script>
-    <script src="src/systems/autoplay.js?v=3"></script>
+    <script src="src/world/generation.js?v=9"></script>
+    <script src="src/systems/autoplay.js?v=4"></script>
     <script src="src/ui/mobile_controls.js?v=3"></script>
-    <script src="src/systems/save.js?v=3"></script>
-    <script src="engine.js?v=16"></script>
-    <script src="src/ui/input.js?v=6"></script>
+    <script src="src/systems/save.js?v=4"></script>
+    <script src="engine.js?v=17"></script>
+    <script src="src/ui/input.js?v=7"></script>
     <script>
         window.mobileControlsVisible = true; // Global state for persistence
 

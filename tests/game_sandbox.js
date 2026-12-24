@@ -50,7 +50,7 @@ function gameScripts() {
     return [...html.matchAll(/<script src="([^"?]+)/g)].map(m => m[1]);
 }
 
-function loadGame(storage = new Map()) {
+function loadGame(storage = new Map(), innerWidth = 1280) {
     const elements = {};
     const listeners = {};
     const listen = (type, fn) => (listeners[type] = listeners[type] || []).push(fn);
@@ -79,7 +79,7 @@ function loadGame(storage = new Map()) {
         navigator: { userAgent: 'test' },
         location: { href: 'test', reload() {} },
         screen: { width: 800, height: 600 },
-        innerWidth: 1280,
+        innerWidth,
         innerHeight: 800
     };
     sandbox.window = sandbox;

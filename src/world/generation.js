@@ -364,10 +364,12 @@ function generateDungeon() {
                     let gx = vRoom.x + 1 + Math.floor(Math.random() * (vRoom.w - 2));
                     let gy = vRoom.y + 1 + Math.floor(Math.random() * (vRoom.h - 2));
                     if ((gx !== vc.x || gy !== vc.y) && map[gx][gy].type === 'floor') {
-                        let validEnemies = ENEMY_TYPES.filter(e => currentFloor + 5 >= e.minFloor);
+                        let validEnemies = getSpawnPool(currentFloor);
                         if (validEnemies.length > 0) {
                             let eTemplate = validEnemies[Math.floor(Math.random() * validEnemies.length)];
                             let guard = new Entity(gx, gy, eTemplate.char, eTemplate.color, "Elite " + eTemplate.name, Math.floor(eTemplate.hp * 3), eTemplate.atk + 5, eTemplate.def + 3, eTemplate.speed + 1);
+                            guard.baseName = eTemplate.name;
+                            guard.element = eTemplate.element;
                             guard.isElite = true;
                             guard.baseXP = (eTemplate.baseXP || 5) * 4;
                             entities.push(guard);
@@ -386,15 +388,11 @@ function generateDungeon() {
         }
 
         // Phase V — Lore Altars (environmental storytelling)
-        if (Math.random() < 0.30 && rooms.length > 2 && typeof RANDOM_LORE_POOL !== 'undefined') {
+        if (Math.random() < 0.30 && rooms.length > 2) {
             let loreRoom = rooms[1 + Math.floor(Math.random() * (rooms.length - 2))];
             let lc = loreRoom.center();
             if (map[lc.x] && map[lc.x][lc.y] && map[lc.x][lc.y].type === 'floor') {
-                let loreKey = RANDOM_LORE_POOL[Math.floor(Math.random() * RANDOM_LORE_POOL.length)];
-                map[lc.x][lc.y].type = 'lore_altar';
-                map[lc.x][lc.y].char = '&';
-                map[lc.x][lc.y].color = '#9b59b6';
-                map[lc.x][lc.y].loreKey = loreKey;
+                placeLoreAltar(lc.x, lc.y);
             }
         }
 
@@ -452,7 +450,7 @@ function generateHazards(rooms) {
         if (!map[hx] || map[hx][hy].type !== 'floor' || getEntityAt(hx, hy) || items.some(i => i.x === hx && i.y === hy)) continue;
         const roll = Math.random();
         if (roll < 0.15 && currentFloor >= 2) {
-            // #32 Locked Door â€” place door, drop key nearby
+            // #32 Locked Door — place door, drop key nearby
             map[hx][hy].type = 'locked_door';
             map[hx][hy].char = '+';
             map[hx][hy].color = '#d4ac0d';
@@ -462,7 +460,7 @@ function generateHazards(rooms) {
             while (tries < 60 && map[kx][ky].type !== 'floor');
             if (tries < 60) items.push({ x: kx, y: ky, ...ITEM_DB.find(i => i.name === 'Dungeon Key') });
         } else if (roll < 0.3) {
-            // #33 Secret Wall hint â€” this wall can be "searched" to reveal a cache
+            // #33 Secret Wall hint — this wall can be "searched" to reveal a cache
             const adjWalls = [[hx+1,hy],[hx-1,hy],[hx,hy+1],[hx,hy-1]]
                 .filter(([wx,wy]) => wx>=0 && wx<MAP_WIDTH && wy>=0 && wy<MAP_HEIGHT && map[wx][wy].type === 'wall');
             if (adjWalls.length > 0) {
@@ -492,7 +490,7 @@ function generateHazards(rooms) {
         }
     }
 
-    // #40 Goblin dungeon merchant â€” floor 5+, 30% chance
+    // #40 Goblin dungeon merchant — floor 5+, 30% chance
     if (currentFloor >= 5 && rooms.length > 3 && Math.random() < 0.3) {
         const mRoom = rooms[Math.floor(Math.random() * rooms.length)];
         const mc = mRoom.center();
@@ -564,6 +562,10 @@ function emitLevelFeeling() {
     logMessage(msg, className);
 }
 
+function placeLoreAltar(x, y) {
+    Object.assign(map[x][y], { type: 'lore_altar', char: '&', color: '#9b59b6' });
+}
+
 function generateCave() {
     let connected = false;
     let tries = 0;
@@ -613,6 +615,7 @@ function generateCave() {
             
             const g = new Entity(gx, gy, guardianTemp.char, guardianTemp.color, guardianTemp.name, guardianTemp.hp, guardianTemp.atk, guardianTemp.def, guardianTemp.speed);
             g.element = guardianTemp.element; g.baseXP = guardianTemp.baseXP; g.miniBoss = true;
+            g.baseName = guardianTemp.name; g.bossPhases = true; g.regenerator = guardianTemp.regenerator;
             if (guardianTemp.invisible) g.invisible = true;
             entities.push(g);
             logMessage(`You feel a dark presence on this floor... ${guardianTemp.name} is near.`, 'damage');
@@ -620,6 +623,13 @@ function generateCave() {
 
         // #26-30 Environmental Hazards
         placeEnvironmentalHazards();
+
+        if (Math.random() < 0.30) {
+            let ax, ay;
+            do { ax = Math.floor(Math.random() * MAP_WIDTH); ay = Math.floor(Math.random() * MAP_HEIGHT); }
+            while (map[ax][ay].type !== 'floor' || getEntityAt(ax, ay));
+            placeLoreAltar(ax, ay);
+        }
 
         // Connectivity Check
         const path = findPath(sx, sy, ex, ey, true, true);
@@ -678,76 +688,6 @@ function spawnRandomItemAt(x, y) {
     }
 }
 
-function spawnMonsterAt(x, y, isElite = false) {
-    if (typeof ENEMY_TYPES === 'undefined') return;
-    
-    // Default pool
-    let validEnemies = ENEMY_TYPES.filter(e => currentFloor >= (e.minFloor || 1) && !e.bloodMoonOnly);
-    
-    // Blood Moon Injection (25% chance to replace spawn with a Blood Moon exclusive)
-    if (typeof window.isBloodMoon !== 'undefined' && window.isBloodMoon && Math.random() < 0.25) {
-        let bloodEnemies = ENEMY_TYPES.filter(e => e.bloodMoonOnly);
-        if (bloodEnemies.length > 0) {
-            validEnemies = bloodEnemies;
-        }
-    }
-    
-    if (validEnemies.length === 0) validEnemies = [ENEMY_TYPES[0]];
-    
-    let template = validEnemies[Math.floor(Math.random() * validEnemies.length)];
-    let e = new Entity(x, y, template.char, template.color, template.name, template.hp, template.atk, template.def, template.speed);
-    
-    // Copy special properties
-    if (template.blinker) e.blinker = true;
-    if (template.invisible) e.invisible = true;
-    if (template.personality) e.personality = template.personality;
-    e.baseXP = template.baseXP || 10;
-    
-    if (isElite) {
-        e.name = "Elite " + e.name;
-        e.maxHp *= 2; e.hp = e.maxHp;
-        e.atk += 3; e.def += 2;
-        e.baseXP *= 3;
-        e.isElite = true;
-    }
-    
-    entities.push(e);
-    return e;
-}
-
-function spawnMonsters(room) {
-    // 8% chance to spawn a Treasure Boss Pack (starts from floor 2)
-    if (Math.random() < 0.08 && (typeof currentFloor === 'undefined' || currentFloor >= 2)) {
-        let bossSpawned = false;
-        let count = Math.floor(Math.random() * 3) + 3; // 3-5 elite monsters
-        for (let i = 0; i < count; i++) {
-            let x = Math.floor(Math.random() * (room.w - 2)) + room.x + 1;
-            let y = Math.floor(Math.random() * (room.h - 2)) + room.y + 1;
-            if (map[x] && map[x][y].type === 'floor' && !getEntityAt(x, y)) {
-                let e = spawnMonsterAt(x, y, true); // all elites
-                if (e && !bossSpawned) {
-                    e.isTreasureBoss = true;
-                    e.name = "Hoarder " + e.name;
-                    e.color = "#f1c40f"; // Gold color
-                    e.maxHp = Math.floor(e.maxHp * 1.5);
-                    e.hp = e.maxHp;
-                    e.baseXP = Math.floor(e.baseXP * 2);
-                    bossSpawned = true;
-                }
-            }
-        }
-        return;
-    }
-
-    let count = Math.floor(Math.random() * 4) + 2; // 2-5 monsters per room
-    for (let i = 0; i < count; i++) {
-        let x = Math.floor(Math.random() * (room.w - 2)) + room.x + 1;
-        let y = Math.floor(Math.random() * (room.h - 2)) + room.y + 1;
-        if (map[x] && map[x][y].type === 'floor' && !getEntityAt(x, y)) {
-            spawnMonsterAt(x, y, Math.random() < 0.1); // 10% elite chance
-        }
-    }
-}
 function placeEnvironmentalHazards() {
     for (let x = 0; x < MAP_WIDTH; x++) {
         for (let y = 0; y < MAP_HEIGHT; y++) {

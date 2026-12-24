@@ -209,8 +209,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // Mobile sidebar toggle
 window.sidebarVisible = true;
-window.toggleSidebar = function() {
-    window.sidebarVisible = !window.sidebarVisible;
+window.toggleSidebar = function(visible = !window.sidebarVisible) {
+    window.sidebarVisible = visible;
     const sidebar = document.getElementById('sidebar');
     const btn = document.getElementById('btn-toggle-sidebar');
     if (sidebar) {
@@ -221,6 +221,7 @@ window.toggleSidebar = function() {
         btn.title = window.sidebarVisible ? 'Hide sidebar' : 'Show sidebar';
     }
 };
+if (window.innerWidth <= 900) toggleSidebar(false); // on phones it would cover the map
 
 let lastTime = 0;
 
@@ -305,41 +306,29 @@ function spawnMonsters(room) {
     }
 }
 
+/** The Binding Scroll (main quest) holds the word that keeps the Balrog's wounds open. */
+function knowsBinding() {
+    return (player.discoveredLore || []).includes('lore_binding');
+}
+
+function announceBoss(name) {
+    logMessage(`** You sense a terrible presence: ${name} **`, 'damage');
+    if (name !== 'Balrog') return;
+    logMessage(knowsBinding() ? 'You speak the word from the Binding Scroll. The wounds of the Balrog will not close.'
+        : 'Its wounds close as fast as they are made. The Wizard may know of a word against it.', 'magic');
+}
+
 function spawnMonsterAt(x, y, packMember = false) {
     if (!getEntityAt(x, y)) {
-        // #IX Phase IX — mini-bosses spawned once per floor
-        if (currentFloor === 8 && !entities.some(e => e.name === 'Arch-Lich')) {
-            const lt = ENEMY_TYPES.find(t => t.name === 'Arch-Lich');
-            if (lt) {
-                const lichE = new Entity(x, y, lt.char, lt.color, lt.name, lt.hp, lt.atk, lt.def, lt.speed);
-                lichE.element = lt.element; lichE.baseXP = lt.baseXP;
-                lichE.xpDrain = true; lichE.summoner = true; lichE.miniBoss = true;
-                lichE.maxHp = lt.hp;
-                lichE.w = 2; lichE.h = 2; // Large monster
-                entities.push(lichE);
-                logMessage('** The Arch-Lich rises from shadow! **', 'damage');
-                return;
-            }
-        }
-        if (currentFloor === 9 && !entities.some(e => e.name === 'Dragon King')) {
-            const dkt = ENEMY_TYPES.find(t => t.name === 'Dragon King');
-            if (dkt) {
-                const dkE = new Entity(x, y, dkt.char, dkt.color, dkt.name, dkt.hp, dkt.atk, dkt.def, dkt.speed);
-                dkE.element = dkt.element; dkE.baseXP = dkt.baseXP;
-                dkE.drainMaxHp = true; dkE.rangedDebuff = true; dkE.miniBoss = true;
-                dkE.bossPhases = true;
-                dkE.maxHp = dkt.hp;
-                dkE.w = 2; dkE.h = 2; // Large monster
-                entities.push(dkE);
-                logMessage('** The Dragon King awakens! FLEE or FIGHT! **', 'damage');
-                return;
-            }
-        }
-
-        // Difficulty scaling — pools are defined by name in SPAWN_TABLE (src/data/enemies.js)
+        // Pools and bosses are defined by name in src/data/enemies.js
         let t;
-        if (currentFloor === BALROG_FLOOR && !entities.some(e => e.baseName === 'Balrog')) {
-            t = getEnemyTemplate('Balrog'); // exactly one per visit, whatever prefixes it gets
+        const boss = FLOOR_BOSSES[currentFloor];
+        if (boss && !entities.some(e => e.baseName === boss)) { // corpses stay in the list: a slain boss is not replaced
+            t = getEnemyTemplate(boss);
+            announceBoss(boss);
+        } else if (window.isBloodMoon && currentFloor >= BLOOD_MOON_FLOOR && Math.random() < 0.25) {
+            const pool = ENEMY_TYPES.filter(e => e.bloodMoonOnly);
+            t = pool[Math.floor(Math.random() * pool.length)];
         } else {
             const pool = getSpawnPool(currentFloor);
             t = pool[Math.floor(Math.random() * pool.length)];
@@ -380,7 +369,7 @@ function spawnMonsterAt(x, y, packMember = false) {
         if (t.name === 'Balrog' || t.name === 'Dragon King' || t.name === 'Ancient Wyrm' ||
             t.name === 'Hydra' || t.name === 'Demon Lord' || t.name === 'Abyssal Titan' ||
             t.name === 'Elder Dragon' || t.name === 'The Nameless One' ||
-            t.name === 'The Butcher' || t.name === 'Shadow Queen') {
+            t.name === 'The Butcher' || t.name === 'Shadow Queen' || t.name === 'Arch-Lich') {
             e.w = 2; e.h = 2;
         // 2×1: large creatures
         } else if (t.name === 'Dragon' || t.name === 'Frost Dragon' || t.name === 'Dread Lich' ||
@@ -630,7 +619,7 @@ function runLogicalTick() {
         // 3. Process Monsters
         for (let e of entities) {
             if (!e.isPlayer && e.hp > 0 && e.blocksMovement) {
-                if (e.name === 'Balrog' && e.hp < 150) e.hp = Math.min(150, e.hp + 2);
+                if (e.baseName === 'Balrog' && e.hp < 150 && !knowsBinding()) e.hp = Math.min(150, e.hp + 2);
                 
                 if (st === 0 && e.isTownNPC && Math.random() < 0.005) {
                     const barks = ["Lovely day!", "Prices are rising.", "Stay safe.", "Nice weather!"];

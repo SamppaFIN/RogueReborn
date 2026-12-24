@@ -196,13 +196,34 @@ function discoverLore(loreId) {
     }
 }
 
+/** An unread story for this depth, the deepest ones first. A known one when all have been read. */
+function pickLore(floor) {
+    const known = player.discoveredLore || [];
+    const forFloor = RANDOM_LORE_POOL.filter(id => LORE_FRAGMENTS[id].minFloor <= Math.max(1, floor));
+    const unread = forFloor.filter(id => !known.includes(id))
+        .sort((a, b) => LORE_FRAGMENTS[b].minFloor - LORE_FRAGMENTS[a].minFloor).slice(0, 6);
+    const choices = unread.length > 0 ? unread : forFloor;
+    return choices[Math.floor(Math.random() * choices.length)];
+}
+
 /** An altar tells its story once and crumbles. */
 function readLoreAltar(tile) {
-    if ((player.discoveredLore || []).includes(tile.loreKey)) logMessage('You already know the story carved on this altar.', 'hint');
-    else discoverLore(tile.loreKey);
+    const loreId = pickLore(currentFloor);
+    discoverLore(loreId);
     Object.assign(tile, { type: 'floor', char: CHARS.FLOOR, color: undefined });
     logMessage('Ancient knowledge flows into you.', 'magic');
     addXp(15);
+    showStory(loreId);
+}
+
+/** Notes are picked up on the run, so they are read from the log or the journal. */
+function readScatteredNote() {
+    const loreId = pickLore(currentFloor);
+    if ((player.discoveredLore || []).includes(loreId)) logMessage('You find a note you have already read.', 'hint');
+    else {
+        logMessage('You pick up a scattered note. It is kept in your journal [J].', 'pickup');
+        discoverLore(loreId);
+    }
 }
 
 // ─── NPC Quest Interaction ───
@@ -270,9 +291,9 @@ function openQuestJournal() {
         modal.innerHTML = `<div class="modal-content" style="max-width: 600px; max-height: 80vh; overflow-y: auto;">
             <h2 style="text-align:center; color: #f1c40f;">📜 Quest Journal</h2>
             <div id="quest-list"></div>
-            <h2 style="text-align:center; color: #9b59b6; margin-top: 20px;">📖 Discovered Lore</h2>
+            <h2 style="text-align:center; color: #9b59b6; margin-top: 20px;">📖 Discovered Lore <span id="lore-count" style="font-size: 0.7em;"></span></h2>
             <div id="lore-list"></div>
-            <button onclick="document.getElementById('questModal').classList.remove('active'); gameState='PLAYING';" style="margin-top: 15px; width: 100%;">Close (Q)</button>
+            <button class="btn" onclick="closeAllModals()" style="margin-top: 15px; width: 100%;">Close [Esc]</button>
         </div>`;
         document.body.appendChild(modal);
     }
@@ -326,9 +347,10 @@ function openQuestJournal() {
 
     // Render lore
     let loreHtml = '';
-    for (const loreId of (player.discoveredLore || [])) {
-        const frag = LORE_FRAGMENTS[loreId];
-        if (frag) {
+    const known = player.discoveredLore || [];
+    document.getElementById('lore-count').innerText = `(${known.length}/${Object.keys(LORE_FRAGMENTS).length})`;
+    for (const [loreId, frag] of Object.entries(LORE_FRAGMENTS)) {
+        if (known.includes(loreId)) {
             loreHtml += `<div style="padding: 8px; margin: 4px 0; border-left: 3px solid ${frag.color}; background: rgba(255,255,255,0.03);">
                 <strong style="color: ${frag.color};">${frag.title}</strong>
                 <div style="color: #bbb; font-size: 0.85em; font-style: italic; margin-top: 4px;">"${frag.text}"</div>

@@ -38,7 +38,8 @@ function findPath(sx, sy, tx, ty, ignoreVisibility = false, allowHazards = false
                     const hasKey = player.inventory.some(i => i.name === 'Dungeon Key');
                     const isPassable = !SOLID_TILES.has(tile.type) && (tile.type !== 'locked_door' || hasKey) &&
                         (allowHazards || !['lava', 'gas'].includes(tile.type));
-                    if ((ignoreVisibility || tile.explored) && (isPassable || (nx === tx && ny === ty)) && (!ent || !ent.isTownNPC || !ent.blocksMovement || (nx === tx && ny === ty))) {
+                    if ((ignoreVisibility || tile.explored) && (isPassable || (nx === tx && ny === ty)) && (!ent || !ent.isTownNPC || !ent.blocksMovement || (nx === tx && ny === ty)) &&
+                        (!getMerchantAt(nx, ny) || (nx === tx && ny === ty))) {
                         visited.add(key);
                         queue.push({ x: nx, y: ny, path: [...curr.path, { x: nx, y: ny }] });
                     }
@@ -88,7 +89,7 @@ function findNearestUnexplored(sx, sy) {
                     const isOpen = !SOLID_TILES.has(tile.type) && !['locked_door', 'lava', 'gas'].includes(tile.type);
                     const isPassable = isOpen || (tile.type === 'locked_door' && hasKey);
                     // Path through explored floors, avoid blocking Town NPCs specifically
-                    if (((tile.explored && isPassable) || (!tile.explored && isOpen)) && (!ent || !ent.isTownNPC || !ent.blocksMovement)) {
+                    if (((tile.explored && isPassable) || (!tile.explored && isOpen)) && (!ent || !ent.isTownNPC || !ent.blocksMovement) && !getMerchantAt(nx, ny)) {
                         queue.push({ x: nx, y: ny, path: [...curr.path, { x: nx, y: ny }] });
                     }
                 }
@@ -470,7 +471,7 @@ function handleBossPhase(e, dist, visible) {
     }
 
     // Balrog Phase 3: periodic fire breath
-    if (e.name === 'Balrog' && e.phase3Triggered && visible && dist <= 5) {
+    if (e.baseName === 'Balrog' && e.phase3Triggered && visible && dist <= 5) {
         if (!e.breathCooldown) e.breathCooldown = 0;
         e.breathCooldown--;
         if (e.breathCooldown <= 0) {
@@ -658,7 +659,7 @@ function processMonsterAI(e) {
                         const ne = new Entity(sx, sy, sk.char, sk.color, sk.name, sk.hp, sk.atk, sk.def, sk.speed);
                         ne.element = sk.element; ne.baseXP = sk.baseXP;
                         entities.push(ne);
-                        logMessage('Necromancer summons a Skeleton!', 'damage');
+                        logMessage(`${e.name} summons a Skeleton!`, 'damage');
                         e.energy -= ENERGY_THRESHOLD;
                         return;
                     }
@@ -666,6 +667,13 @@ function processMonsterAI(e) {
                 }
             }
         }
+    }
+
+    // #23 Beholder — an eye-ray slows, confuses or blinds
+    if (e.rangedDebuff && dist >= 2 && dist <= 6 && visible && Math.random() < 0.2) {
+        castEyeRay(e);
+        e.energy -= ENERGY_THRESHOLD;
+        return;
     }
 
     // #22 Ancient Dragons — elemental breath attack at range 2-5

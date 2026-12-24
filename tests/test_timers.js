@@ -32,7 +32,7 @@ describe('Timers — Buffs', () => {
         const game = startIn('Warrior');
         const timers = game.get('STATUS_TIMERS.filter(s => s.message).map(s => s.timer)');
         ['speed_boost', 'invisibility', 'heroism', 'bless', 'rune_protect', 'magic_lamp', 'berserk', 'sanctuary', 'resist_ice',
-            'temp_maxhp', 'confuse_self', 'blind_self'].forEach(e => use(game, e));
+            'temp_maxhp', 'confuse_self', 'blind_self', 'slow'].forEach(e => use(game, e));
         game.run('player.vanishTimer = 15; player.combatSurgeTimer = 20; player.shieldWallTimer = 20; player.frostArmorTimer = 25; player.poisonBladeTimer = 30;');
         timers.forEach(t => assertGreater(game.get(`player.${t}`), 0, `${t} did not start`));
 

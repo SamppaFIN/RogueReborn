@@ -542,6 +542,13 @@ function isMonsterClose() {
     return !!nearest && Math.abs(nearest.x - player.x) + Math.abs(nearest.y - player.y) <= 5 && map[nearest.x][nearest.y].visible;
 }
 
+/** Runs end before anything the player should decide on. */
+function canRunTo(x, y) {
+    const tile = map[x] && map[x][y];
+    return !!tile && !SOLID_TILES.has(tile.type) && !['locked_door', 'lava', 'ice', 'gas', 'trapdoor'].includes(tile.type) &&
+        !(tile.type === 'trap' && !tile.hidden) && !getEntityAt(x, y) && !getMerchantAt(x, y) && !isMonsterClose() && !(player.confusedTimer > 0);
+}
+
 // --- Player Action Detection ---
 function getPendingAction() {
     let dx = 0; let dy = 0;
@@ -564,6 +571,11 @@ function getPendingAction() {
         // One step per click near monsters, and no walking on after a trap or ice moved the player
         if (!onPath || activePath.length === 0 || isMonsterClose()) activePath = null;
         return onPath ? step : null;
+    }
+
+    if (isAutoRunning && held.length === 0) {
+        if (canRunTo(player.x + runDirX, player.y + runDirY)) return { type: 'move', dx: runDirX, dy: runDirY };
+        isAutoRunning = false;
     }
 
     // Simultaneous keys make diagonals

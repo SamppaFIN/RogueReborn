@@ -813,7 +813,7 @@ function processAutoPlay() {
             if (next && map[next.x] && map[next.x][next.y]) {
                 const tile = map[next.x][next.y];
                 const ent = getEntityAt(next.x, next.y);
-                const blocked = tile.type === 'wall' || (ent && ent.hp > 0 && !ent.isPlayer && !ent.isTownNPC && !ent.isMerchant);
+                const blocked = tile.type === 'wall' || (ent && ent.hp > 0 && !ent.isPlayer && !ent.isTownNPC) || getMerchantAt(next.x, next.y);
                 if (!blocked) {
                     window.attemptAction(player, { type: 'move', dx: next.x - player.x, dy: next.y - player.y });
                     return;

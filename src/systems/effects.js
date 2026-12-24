@@ -18,6 +18,7 @@ const STATUS_TIMERS = [
     { timer: 'paralyzeImmuneTimer' },
     { timer: 'confusedTimer', label: '? CONFUSED', color: '#9b59b6', message: 'Your head clears.' },
     { timer: 'blindTimer', label: '👁 BLIND', color: '#888', message: 'Your vision returns.', onEnd: () => computeFOV() },
+    { timer: 'slowedTimer', label: '🐌 SLOWED', color: '#3498db', message: 'You move at your normal pace again.' },
     { timer: 'combatSurgeTimer', label: '⚡ SURGE', color: '#f1c40f', message: 'Combat Surge fades.' },
     { timer: 'berserkTimer', label: '😡 BERSERK', color: '#e74c3c', message: 'Your berserk rage subsides.' },
     { timer: 'vanishTimer', label: '👤 HIDDEN', color: '#95a5a6', message: 'You emerge from the shadows.' },
@@ -51,7 +52,7 @@ function tickStatusTimers() {
     }
 }
 
-const AILMENT_TIMERS = ['poisonTimer', 'confusedTimer', 'blindTimer', 'paralyzedTimer'];
+const AILMENT_TIMERS = ['poisonTimer', 'confusedTimer', 'blindTimer', 'paralyzedTimer', 'slowedTimer'];
 
 function hasAilment() {
     return AILMENT_TIMERS.some(timer => player[timer] > 0);
@@ -143,6 +144,24 @@ function confusePlayer(turns) {
     if (hasEquipEffect('resist_confuse')) return false;
     player.confusedTimer = Math.max(player.confusedTimer || 0, turns);
     return true;
+}
+
+function slowPlayer(turns) {
+    player.slowedTimer = Math.max(player.slowedTimer || 0, turns);
+}
+
+function castEyeRay(caster) {
+    const ray = ['slow', 'confuse', 'blind'][Math.floor(Math.random() * 3)];
+    let hit = true;
+    if (ray === 'slow') slowPlayer(8);
+    if (ray === 'confuse') hit = confusePlayer(4);
+    if (ray === 'blind') {
+        player.blindTimer = Math.max(player.blindTimer || 0, 4);
+        computeFOV();
+    }
+    const effects = { slow: 'slows you', confuse: 'clouds your mind', blind: 'burns your eyes' };
+    logMessage(`${caster.name} stares at you. Its ray ${hit ? effects[ray] : 'finds no hold on your mind'}!`, hit ? 'damage' : 'magic');
+    if (hit) spawnParticle(player.x, player.y, `${ray.toUpperCase()}!`, '#9b59b6');
 }
 
 function poisonPlayer(turns) {

@@ -28,17 +28,13 @@ function getItemName(item) {
     } else if (['weapon', 'armor', 'helm', 'ring', 'amulet', 'shield'].includes(item.type)) {
         if (item.identified) {
             name = item.name;
-            if (item.blessed) name = `Blessed ${name}`;
+            if (item.blessed && !name.startsWith('Blessed ')) name = `Blessed ${name}`;
             if (item.cursed) name = `Cursed ${name}`;
             
-            // Add (+bonus) to the name - #Infinite: shows enchantment bonus
-            if (item.type === 'weapon') {
-                const b = item.plusAtk || 0;
-                name += ` (+${b}, +${b})`;
-            } else if (['armor', 'helm', 'shield', 'ring', 'amulet'].includes(item.type)) {
-                const b = item.plusDef || 0;
-                name += ` (+${b})`;
-            }
+            // The same sums as in getEffectiveAtk() and getEffectiveDef()
+            const bonuses = [[(item.atkBonus || 0) + (item.plusAtk || 0), 'ATK'], [(item.defBonus || 0) + (item.plusDef || 0), 'DEF']].filter(([value]) => value)
+                .map(([value, label]) => `${value > 0 ? '+' : ''}${value} ${label}`);
+            if (bonuses.length > 0) name += ` (${bonuses.join(', ')})`;
 
             // #38 Sentient Weapon Level
             if (item.sentient && item.itemLvl) name += ` (Lvl ${item.itemLvl})`;
@@ -233,10 +229,25 @@ window.showGameOverModal = function (killerName) {
     updateUI();
 };
 
-window.openShop = function () {
+/** Everything on sale is identified. */
+function identifyGoods(goods) {
+    goods.forEach(i => {
+        if (['potion', 'scroll', 'wand'].includes(i.type)) identifiedTypes[i.name] = true;
+        else i.identified = true;
+    });
+}
+
+/** @param goods a merchant's own stock; the town shop makes a new one for every visit */
+window.openShop = function (goods, title = 'Town Shop') {
     gameState = 'SHOP';
+    document.getElementById('shopTitle').innerText = title;
     document.getElementById('shopModal').classList.add('active');
-    document.getElementById('shopGold').innerText = player.gold;
+    if (goods) {
+        currentShopItems = goods;
+        identifyGoods(goods);
+        renderShop();
+        return;
+    }
 
     // Always include Word of Recall and Food in the shop
     const recallBase = ITEM_DB.find(i => i.name === 'Word of Recall');
@@ -248,14 +259,7 @@ window.openShop = function () {
     if (recallBase) currentShopItems.push({ ...recallBase });
     if (foodBase) currentShopItems.push({ ...foodBase });
     
-    // Mark all shop items as identified
-    currentShopItems.forEach(i => {
-        if (['potion', 'scroll', 'wand'].includes(i.type)) {
-            identifiedTypes[i.name] = true;
-        } else {
-            i.identified = true;
-        }
-    });
+    identifyGoods(currentShopItems);
 
     currentShopItems.sort(() => Math.random() - 0.5);
 
@@ -285,6 +289,13 @@ window.closeShop = function () {
 window.buyItem = function buyItem(idx, isWizard = false) {
     const item = isWizard ? wizardInventory[idx] : currentShopItems[idx];
     if (player.gold >= item.cost) {
+        if (item.type === 'material') {
+            player.gold -= item.cost;
+            addMaterial(item.name);
+            logMessage(`Bought ${item.name}. It goes into your pouch (${materialCount(item.name)}).`, 'magic');
+            renderShop();
+            return;
+        }
         if (player.inventory.length >= 30) {
             logMessage(`Inventory full!`, 'damage');
             return;
@@ -301,10 +312,14 @@ window.buyItem = function buyItem(idx, isWizard = false) {
 
         player.inventory.push(pItem);
         logMessage(`Bought ${getItemName(pItem)}.`, 'magic');
-        if (isWizard) openWizard(); else openShop();
+        if (isWizard) openWizard(); else renderShop();
     } else {
         logMessage(`Not enough gold!`, 'damage');
     }
+}
+
+function getSellPrice(item) {
+    return Math.max(1, Math.floor((item.cost || 5) * 0.4));
 }
 
 function sellItem(idx) {
@@ -313,11 +328,11 @@ function sellItem(idx) {
         logMessage(`Cannot sell equipped item!`, 'damage');
         return;
     }
-    const sellValue = Math.max(1, Math.floor((item.cost || 5) * 0.4));
+    const sellValue = getSellPrice(item);
     player.gold += sellValue;
     player.inventory.splice(idx, 1);
     logMessage(`Sold ${getItemName(item)} for ${sellValue}g.`);
-    openShop();
+    renderShop();
 }
 
 // --- Innkeeper Modal ---
@@ -389,8 +404,8 @@ window.openBlacksmith = function () {
         wName.style.color = w.color;
         const cost = getUpgradeCost(w);
         const scrapNeeded = getScrapNeeded(w);
-        const hasScrap = player.inventory.filter(i => i.name === 'Scrap Metal').length >= scrapNeeded;
-        document.getElementById('bs-cost-weapon').innerText = `${cost}g + ${scrapNeeded} Scrap`;
+        const hasScrap = materialCount('Scrap Metal') >= scrapNeeded;
+        document.getElementById('bs-cost-weapon').innerText = `${cost}g + ${scrapNeeded} Scrap (you have ${materialCount('Scrap Metal')})`;
         wBtn.style.display = 'block';
         wBtn.disabled = (player.gold < cost || !hasScrap);
     } else {
@@ -407,8 +422,8 @@ window.openBlacksmith = function () {
         aName.style.color = a.color;
         const cost = getUpgradeCost(a);
         const scrapNeeded = getScrapNeeded(a);
-        const hasScrap = player.inventory.filter(i => i.name === 'Scrap Metal').length >= scrapNeeded;
-        document.getElementById('bs-cost-armor').innerText = `${cost}g + ${scrapNeeded} Scrap`;
+        const hasScrap = materialCount('Scrap Metal') >= scrapNeeded;
+        document.getElementById('bs-cost-armor').innerText = `${cost}g + ${scrapNeeded} Scrap (you have ${materialCount('Scrap Metal')})`;
         aBtn.style.display = 'block';
         aBtn.disabled = (player.gold < cost || !hasScrap);
     } else {
@@ -436,18 +451,9 @@ window.upgradeEquipped = function (slot) {
     const cost = getUpgradeCost(item);
     const scrapNeeded = getScrapNeeded(item);
     
-    const scrapIndices = [];
-    player.inventory.forEach((itm, idx) => {
-        if (itm.name === 'Scrap Metal') scrapIndices.push(idx);
-    });
-
-    if (player.gold >= cost && scrapIndices.length >= scrapNeeded) {
+    if (player.gold >= cost && materialCount('Scrap Metal') >= scrapNeeded) {
         player.gold -= cost;
-        // Remove scrap
-        for (let i = 0; i < scrapNeeded; i++) {
-            const sIdx = player.inventory.findIndex(itm => itm.name === 'Scrap Metal');
-            player.inventory.splice(sIdx, 1);
-        }
+        addMaterial('Scrap Metal', -scrapNeeded);
 
         if (slot === 'weapon') {
             item.atkBonus = (item.atkBonus || 0) + 1;
@@ -515,7 +521,7 @@ window.openWizard = function () {
 
     wizardInventory.forEach((item, idx) => {
         const canAfford = player.gold >= item.cost;
-        const btnClass = canAfford ? 'shop-btn' : 'shop-btn-disabled';
+        const btnClass = canAfford ? 'btn shop-btn' : 'btn shop-btn-disabled';
         const typePrefix = `[${item.type.toUpperCase()}] `;
 
         let visualName = item.name;
@@ -571,7 +577,7 @@ window.openAlchemist = function () {
 
     alchemistInventory.forEach((item, idx) => {
         const canAfford = player.gold >= item.cost;
-        const btnClass = canAfford ? 'shop-btn' : 'shop-btn-disabled';
+        const btnClass = canAfford ? 'btn shop-btn' : 'btn shop-btn-disabled';
         
         // Alchemist always sells identified potions
         identifiedTypes[item.name] = true;
@@ -756,69 +762,39 @@ window.withdrawGold = function (amount) {
 
 
 // --- Lore Modal ---
-window.showLore = function(idx) {
-    const item = typeof idx === 'number' ? player.inventory[idx] : null;
-    if (!item) {
-        logMessage("This item has no hidden history.", "hint");
-        return;
-    }
+let stateBehindStory = null;
 
-    // Generate mysterious lore text even for non-lore items
-    let loreText = item.lore;
-    if (!loreText) {
-        const mystics = [
-            "Forged in the fires of Mount Doom... perhaps.",
-            "Whispers say this belonged to a forgotten hero.",
-            "The runes on this item shift when you blink.",
-            "An ancient smith poured their soul into this.",
-            "This item hums with an otherworldly resonance.",
-            "Legends speak of its power, but few have wielded it.",
-            "The scars of battle mark its surface.",
-            "It feels warm to the touch, even in the cold.",
-            "You sense a faint connection to the Abyss.",
-            "The previous owner met a grim fate."
-        ];
-        loreText = mystics[Math.floor(Math.random() * mystics.length)];
-    }
-
-    document.getElementById('loreTitle').innerText = getItemName(item);
-    document.getElementById('loreText').innerText = loreText;
-
-    // Show identify button if not yet identified
-    const identifyBtn = document.getElementById('btnLoreIdentify');
-    if (identifyBtn) {
-        const isIdentified = item.identified || identifiedTypes[item.name];
-        identifyBtn.style.display = isIdentified ? 'none' : 'inline-block';
-        identifyBtn.dataset.index = idx;
-    }
-
+function fillLoreWindow(title, text, color = '#f1c40f') {
+    const heading = document.getElementById('loreTitle');
+    heading.innerText = title;
+    heading.style.color = color;
+    document.getElementById('loreText').innerText = text;
     document.getElementById('loreModal').classList.add('active');
+}
+
+/** @param idx backpack index or equipment slot */
+window.showLore = function(idx) {
+    const item = typeof idx === 'number' ? player.inventory[idx] : player.equipment[idx];
+    if (!item) return;
+    const known = ['potion', 'scroll', 'wand'].includes(item.type) ? identifiedTypes[item.name] :
+        !item.equip || item.identified;
+    fillLoreWindow(getItemName(item), known ? getItemLore(item) : 'You cannot tell what this is yet. Its story will open when you identify it.');
+};
+
+/** A story from an altar. The game waits while it is read. */
+window.showStory = function(loreId) {
+    if (window.isAutoPlayActive) return; // the journal keeps it
+    const story = LORE_FRAGMENTS[loreId];
+    if (gameState !== 'LORE') stateBehindStory = gameState; // the altar's XP may have opened the level-up window
+    gameState = 'LORE';
+    fillLoreWindow(story.title, story.text, story.color);
 };
 
 window.closeLore = function() {
     document.getElementById('loreModal').classList.remove('active');
+    if (gameState === 'LORE') gameState = stateBehindStory;
 };
 
-window.loreIdentifyItem = function() {
-    const btn = document.getElementById('btnLoreIdentify');
-    const idx = parseInt(btn.dataset.index);
-    if (isNaN(idx)) return;
-    const item = player.inventory[idx];
-    if (!item) return;
-
-    if (['potion', 'scroll', 'wand'].includes(item.type)) {
-        identifiedTypes[item.name] = true;
-        logMessage("You identify the " + item.name + "!", "magic");
-    } else if (typeof attemptIdentify === 'function') {
-        attemptIdentify(idx);
-    } else {
-        item.identified = true;
-        logMessage("You identify " + getItemName(item) + "!", "magic");
-    }
-
-    showLore(idx);
-    updateUI();
-};
 window.closeBank = function () {
     gameState = 'PLAYING';
     document.getElementById('bankModal').classList.remove('active');
@@ -922,7 +898,7 @@ function getPurifyCost(item) {
 }
 
 function countComponents() {
-    return player.inventory.filter(i => i.name === 'Magic Component').length;
+    return materialCount('Magic Component');
 }
 
 window.openRelicAltar = function () {
@@ -937,7 +913,7 @@ window.openRelicAltar = function () {
         return `
             <li>
                 <span style="color:${item.color}">${getItemName({ ...item, identified: true })}${worn}</span>
-                <button class="${canAfford ? 'shop-btn' : 'shop-btn-disabled'}" onclick="purifyItem(${idx})" ${canAfford ? '' : 'disabled'}>Purify (${cost})</button>
+                <button class="${canAfford ? 'btn shop-btn' : 'btn shop-btn-disabled'}" onclick="purifyItem(${idx})" ${canAfford ? '' : 'disabled'}>Purify (${cost})</button>
             </li>
         `;
     });
@@ -953,15 +929,12 @@ window.purifyItem = function (idx) {
         logMessage(`The altar demands ${cost} Magic Component(s).`, 'damage');
         return;
     }
-    for (let i = 0; i < cost; i++) {
-        player.inventory.splice(player.inventory.findIndex(it => it.name === 'Magic Component'), 1);
-    }
+    addMaterial('Magic Component', -cost);
 
     item.cursed = false;
     item.identified = true;
-    // A curse on ordinary gear turned its bonuses negative (spawnRandomItemAt). Prefixes only add to the name.
-    const original = ITEM_DB.filter(t => t.type === item.type && item.name.includes(t.name))
-        .sort((a, b) => b.name.length - a.name.length)[0];
+    // A curse on ordinary gear turned its bonuses negative (spawnRandomItemAt)
+    const original = findByName(Object.fromEntries(ITEM_DB.map(t => [t.name, t])), item.name);
     if (original && !original.cursed) {
         for (const bonus of ['atkBonus', 'defBonus']) {
             if (original[bonus]) item[bonus] += 2 * original[bonus];
@@ -997,11 +970,12 @@ window.closeGuildhall = function () {
 };
 
 function renderShop() {
+    document.getElementById('shopGold').innerText = player.gold;
     const ul = document.getElementById('shopItems');
     ul.innerHTML = '<li><strong style="color:#45a29e">FOR SALE:</strong></li>';
     currentShopItems.forEach((item, i) => {
         const canAfford = player.gold >= item.cost;
-        const btnClass = canAfford ? 'shop-btn' : 'shop-btn-disabled';
+        const btnClass = canAfford ? 'btn shop-btn' : 'btn shop-btn-disabled';
         ul.innerHTML += `
             <li style="margin-left: 10px;">
                 <span style="color:${item.color}">[${item.type.toUpperCase()}] ${getItemName(item)}</span>
@@ -1018,7 +992,7 @@ function renderShop() {
     player.inventory.forEach((item, i) => {
         if (!Object.values(player.equipment).includes(item)) {
             hasSellables = true;
-            const sellPrice = Math.floor((item.cost || 10) * 0.5);
+            const sellPrice = getSellPrice(item);
             ul.innerHTML += `
                 <li style="margin-left: 10px;">
                     <span style="color:${item.color}">${getItemName(item)}</span>
@@ -1168,6 +1142,13 @@ window.renderInventoryModal = function () {
             </span></li>`;
         blist.innerHTML += h;
     });
+
+    for (const { name, color } of ITEM_DB.filter(i => i.type === 'material' && materialCount(i.name) > 0)) {
+        const infuse = name === 'Magic Component' && player.equipment.weapon
+            ? `<button class="btn" style="padding:2px 5px; font-size:0.7em;" onclick="infuseWeapon(); renderInventoryModal();">Infuse weapon</button>` : '';
+        blist.innerHTML += `<li style="display:flex; justify-content:space-between; margin-bottom: 5px; align-items: center;">
+            <span style="color:${color};">${name} ×${materialCount(name)} <span style="color:#888;">(pouch)</span></span>${infuse}</li>`;
+    }
 };
 
 window.unequipSlot = function (slot) {
@@ -1313,14 +1294,7 @@ window.openItemModal = function (indexOrSlot) {
     let isEquip = typeof indexOrSlot === 'string';
     document.getElementById('btnItemUse').innerText = isEquip ? 'Unequip' : (item.equip ? 'Equip' : 'Use');
 
-    const btnLore = document.getElementById('btnItemLore');
-    if (btnLore) {
-        if (item.lore) {
-            btnLore.style.display = 'inline-block';
-        } else {
-            btnLore.style.display = 'none';
-        }
-    }
+    document.getElementById('btnItemLore').style.display = 'inline-block';
 
     document.getElementById('itemModal').classList.add('active');
 };
@@ -1407,7 +1381,8 @@ window.openBestiary = function() {
     gameState = 'BESTIARY';
     modal.classList.add('active');
     
-    document.getElementById('bestiaryTotal').innerText = player.killCount || 0;
+    const species = Object.keys(player.killsByType || {}).length;
+    document.getElementById('bestiaryTotal').innerText = `${player.killCount || 0} (${species} kinds)`;
     
     const list = document.getElementById('bestiaryList');
     list.innerHTML = '';
@@ -1420,17 +1395,19 @@ window.openBestiary = function() {
     } else {
         entries.forEach(([name, count]) => {
             // Find template for color/char
-            const tmpl = typeof ENEMY_TYPES !== 'undefined' ? ENEMY_TYPES.find(t => t.name === name) : null;
+            const tmpl = getEnemyTemplate(name);
+            const story = findByName(MONSTER_LORE, name);
             const color = tmpl ? tmpl.color : '#c5c6c7';
             const icon = tmpl ? tmpl.char : '?';
             const barW = Math.min(100, count * 3);
-            list.innerHTML += `<li style="display:flex; align-items:center; margin-bottom:3px; gap:8px;">
+            list.innerHTML += `<li style="margin-bottom:10px;"><div style="display:flex; align-items:center; gap:8px;">
                 <span style="color:${color}; font-weight:bold; min-width:18px;">${icon}</span>
                 <span style="min-width:130px;">${name}</span>
                 <span style="color:#f1c40f; min-width:30px;">×${count}</span>
                 <span style="flex-grow:1; height:6px; background:#1f2833; border-radius:3px; overflow:hidden;">
                     <span style="display:block; height:100%; background:${color}; width:${barW}%; border-radius:3px;"></span>
-                </span>
+                </span></div>
+                ${story ? `<div style="color:#888; font-style:italic; text-align:left;">${story}</div>` : ''}
             </li>`;
         });
     }

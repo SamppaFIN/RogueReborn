@@ -102,6 +102,7 @@ const SIDE_QUESTS = [
         repeatable: false,
         minFloor: 0,
         rewards: { xp: 30, gold: 50 },
+        loreUnlock: 'lore_rat_exodus',
         dialogue: {
             offer: "Rats infest the dungeon entrance. Clear out 5 of them.",
             complete: "Excellent work! The entrance is safer now."
@@ -118,6 +119,7 @@ const SIDE_QUESTS = [
         repeatable: false,
         minFloor: 2,
         rewards: { xp: 60, gold: 120, item: 'Potion of Regeneration' },
+        loreUnlock: 'lore_alchemy_notes',
         dialogue: {
             offer: "I need Giant Spider silk for my potions. Kill 3 of them.",
             complete: "Perfect silk! Here, take this potion as thanks."
@@ -133,6 +135,7 @@ const SIDE_QUESTS = [
         repeatable: false,
         minFloor: 4,
         rewards: { xp: 150, gold: 300, skillPoints: 1 },
+        loreUnlock: 'lore_restless_dead',
         dialogue: {
             offer: "The undead grow restless. Purge 3 Skeletons and 2 Wraiths from the dungeon.",
             complete: "The dead rest once more. Bless you, hero."
@@ -148,6 +151,7 @@ const SIDE_QUESTS = [
         repeatable: false,
         minFloor: 5,
         rewards: { xp: 300, gold: 500, skillPoints: 1 },
+        loreUnlock: 'lore_ancient_map',
         dialogue: {
             offer: "I've mapped up to Floor 9... but I need data from Floor 10. Reach it for me.",
             complete: "Incredible! The depths are more vast than I imagined. Here's your payment."
@@ -163,6 +167,7 @@ const SIDE_QUESTS = [
         repeatable: false,
         minFloor: 3,
         rewards: { xp: 400, gold: 800, skillPoints: 1 },
+        loreUnlock: 'lore_golem_makers',
         dialogue: {
             offer: "The Guild values daring. Open 3 of those ancient vaults in the deep.",
             complete: "Three vaults! You're a legend of the Guild now."
@@ -180,6 +185,7 @@ const SIDE_QUESTS = [
         repeatable: false,
         minFloor: 3,
         rewards: { xp: 80, gold: 200, item: 'Potion of Frost Resistance' },
+        loreUnlock: 'lore_frost_wolves',
         dialogue: {
             offer: "Frost Wolves are attacking merchants on the lower roads. Kill 4 of them.",
             complete: "The trade routes are safe again. Take this frost ward."
@@ -196,6 +202,7 @@ const SIDE_QUESTS = [
         repeatable: false,
         minFloor: 6,
         rewards: { xp: 250, gold: 500, skillPoints: 1 },
+        loreUnlock: 'lore_golem_orders',
         dialogue: {
             offer: "The ancient Golems guard treasures we need. Break through 2 of them.",
             complete: "Incredible strength! Here — you've earned this."
@@ -212,6 +219,7 @@ const SIDE_QUESTS = [
         repeatable: false,
         minFloor: 6,
         rewards: { xp: 200, gold: 400, item: 'Potion of Greater Healing' },
+        loreUnlock: 'lore_wyvern_riders',
         dialogue: {
             offer: "Wyvern venom is incredibly valuable for my potions. Slay one and bring me its sac.",
             complete: "This venom is pure! I can make wonders with this."
@@ -228,6 +236,7 @@ const SIDE_QUESTS = [
         repeatable: false,
         minFloor: 8,
         rewards: { xp: 500, gold: 1000, skillPoints: 2 },
+        loreUnlock: 'lore_demon_gate',
         dialogue: {
             offer: "A Demon Lord has been sighted in the deep. It must be destroyed before it opens a portal.",
             complete: "The demon is banished! You've prevented a catastrophe."
@@ -243,6 +252,7 @@ const SIDE_QUESTS = [
         repeatable: false,
         minFloor: 10,
         rewards: { xp: 600, gold: 1200, skillPoints: 2 },
+        loreUnlock: 'lore_wyrm_prophecy',
         dialogue: {
             offer: "The prophecy speaks of Floor 13. I need someone brave enough to confirm it exists.",
             complete: "Floor 13 is real... The Wyrm Prophecy is true. We must prepare."

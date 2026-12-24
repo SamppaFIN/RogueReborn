@@ -24,10 +24,10 @@ Unlike the open-air stalls of most roguelikes, each shop in this town is a solid
 General-purpose item shop. Stock rotates based on floor progression. Sells weapons, armor, potions, scrolls, and wands. Prices are fixed from `ITEM_DB.cost`.
 
 ### The Innkeeper (`4`) — *The Prancing Pony*
-Full heal and rest for **20g**. Fills your stomach and cures poison, confusion and blindness.
+Full heal and rest for **20g**. Fills your stomach and cures poison, confusion, blindness and slowness.
 
 ### The Blacksmith (`3`) — *The Forge*
-Upgrade your equipped weapon or armor for gold and Scrap Metal, or repair all gear:
+Upgrade your equipped weapon or armor for gold and Scrap Metal, or repair all gear. Scrap Metal and Magic Components go into a pouch when you walk over them and take no room in the backpack.
 - **Weapon upgrade**: Permanent +1 ATK (cost scales per upgrade level)
 - **Armor upgrade**: Permanent +1 DEF (cost scales per upgrade level)
 - ⚠️ **Closed at Night** — "The forge is quiet tonight."

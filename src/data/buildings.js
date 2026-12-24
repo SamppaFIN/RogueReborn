@@ -24,7 +24,7 @@ const TOWN_BUILDINGS = {
 };
 
 /** Tiles nobody can stand on. Bumping into most of them does something. */
-const SOLID_TILES = new Set(['wall', 'water', 'tree', 'well', 'shrine', 'lore_altar', ...Object.keys(TOWN_BUILDINGS)]);
+const SOLID_TILES = new Set(['wall', 'secret_wall', 'water', 'tree', 'well', 'shrine', 'lore_altar', ...Object.keys(TOWN_BUILDINGS)]);
 
 function enterBuilding(type) {
     const building = TOWN_BUILDINGS[type];

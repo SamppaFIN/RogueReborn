@@ -287,7 +287,7 @@ describe('Large monsters and shared tiles', () => {
 
 describe('Items', () => {
     it('every usable item does something', () => {
-        const names = loadGame().get(`ITEM_DB.filter(i => !i.equip && i.type !== 'lore_note' && i.effect !== 'key').map(i => i.name)`);
+        const names = loadGame().get(`ITEM_DB.filter(i => !i.equip && !['lore_note', 'material'].includes(i.type) && i.effect !== 'key').map(i => i.name)`);
         const state = `JSON.stringify([player, entities, map, items, currentFloor, gameState, activeSpell],
             (k, v) => ['inventory', 'lastAttackedBy', 'energy'].includes(k) ? undefined : v)`;
         const idle = names.filter(name => {

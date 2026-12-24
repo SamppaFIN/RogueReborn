@@ -55,10 +55,11 @@ const ENEMY_TYPES = [
     { char: 'B', name: 'Balrog', color: '#c0392b', hp: 150, atk: 18, def: 12, speed: 10, element: 'fire', baseXP: 500, bossPhases: true },
 
     // Phase VI — Round 5: Hydra & Demon Lord
-    { char: 'H', name: 'Hydra', color: '#1abc9c', hp: 100, atk: 14, def: 6, speed: 7, element: 'poison', baseXP: 250, miniBoss: true, bossPhases: true, regenerator: true },
+    { char: 'H', name: 'Hydra', color: '#1abc9c', hp: 100, atk: 14, def: 6, speed: 7, element: 'poison', baseXP: 250, miniBoss: true, floorGuardian: 6, bossPhases: true, regenerator: true },
     { char: 'U', name: 'Demon Lord', color: '#e74c3c', hp: 130, atk: 17, def: 11, speed: 9, element: 'fire', summoner: true, baseXP: 400, miniBoss: true, bossPhases: true, fearAura: true },
     { char: 'A', name: 'Ancient Wyrm', color: '#f39c12', hp: 250, atk: 22, def: 15, speed: 9, element: 'fire', drainMaxHp: true, breather: true, miniBoss: true, baseXP: 800, bossPhases: true },
-    { char: 'K', name: 'Dragon King', color: '#e74c3c', hp: 300, atk: 25, def: 18, speed: 10, element: 'fire', drainMaxHp: true, breather: true, miniBoss: true, baseXP: 1000, bossPhases: true },
+    { char: 'K', name: 'Dragon King', color: '#e74c3c', hp: 300, atk: 16, def: 18, speed: 10, element: 'fire', drainMaxHp: true, breather: true, rangedDebuff: true, miniBoss: true, baseXP: 1000, bossPhases: true },
+    { char: 'L', name: 'Arch-Lich', color: '#9b59b6', hp: 80, atk: 14, def: 8, speed: 9, element: 'magic', xpDrain: true, summoner: true, baseXP: 350, miniBoss: true, bossPhases: true },
 
     // #24 Floor Guardians (Static Mini-Bosses)
     { char: 'B', name: 'The Butcher', color: '#c0392b', hp: 80, atk: 12, def: 5, speed: 9, element: 'none', baseXP: 150, miniBoss: true, floorGuardian: 3, bossPhases: true },
@@ -111,11 +112,15 @@ const SPAWN_TABLE = [
     { maxFloor: 6, names: ['Kobold', 'Fire Hound', 'Giant Spider', 'Giant Rat', 'Gelatinous Cube', 'Shadow Assassin', 'Phase Spider',
         'Lurker', 'Orc Warpriest', 'Dark Channeler', 'Goblin Archer', 'Skeleton Bowman', 'Dark Mage'] },
     { maxFloor: 8, names: ['Giant Spider', 'Giant Rat', 'Orc', 'Dark Elf', 'Frost Wolf', 'Iron Golem', 'Wraith',
-        'Lurker', 'Dark Channeler', 'Skeleton Bowman', 'Dark Mage'] },
+        'Lurker', 'Dark Channeler', 'Skeleton Bowman', 'Dark Mage', 'Wyvern', 'Skeletal Knight'] },
     { maxFloor: 10, names: ['Orc', 'Dark Elf', 'Cave Troll', 'Gelatinous Cube', 'Iron Golem', 'Wraith',
-        'Lurker', 'Dark Channeler', 'Dark Mage'] },
-    { maxFloor: Infinity, names: ['Dark Elf', 'Cave Troll', 'Skeleton', 'Iron Golem', 'Wraith', 'Necromancer', 'Beholder',
-        'Mind Flayer', 'Dragon', 'Lurker', 'Dark Channeler', 'Dark Mage'] }
+        'Lurker', 'Dark Channeler', 'Dark Mage', 'Wyvern', 'Skeletal Knight', 'Vampire', 'Gargoyle', 'Phantom',
+        'Fire Elemental', 'Ice Elemental', 'Champion Orc'] },
+    { maxFloor: 14, names: ['Dark Elf', 'Cave Troll', 'Skeleton', 'Iron Golem', 'Wraith', 'Necromancer', 'Beholder',
+        'Mind Flayer', 'Dragon', 'Frost Dragon', 'Lurker', 'Dark Channeler', 'Dark Mage', 'Wyvern', 'Vampire', 'Gargoyle',
+        'Phantom', 'Fire Elemental', 'Ice Elemental', 'Cave Champion'] },
+    { maxFloor: Infinity, names: ['Necromancer', 'Beholder', 'Mind Flayer', 'Dragon', 'Frost Dragon', 'Phantom', 'Dark Channeler',
+        'Cave Champion', 'Void Stalker', 'Chaos Spawn', 'Soul Devourer', 'Void Worm', 'Dread Lich'] }
 ];
 
 const BALROG_FLOOR = 10;
@@ -125,7 +130,13 @@ function getEnemyTemplate(name) {
 }
 
 /** Bosses that always wait on their floor (placed in spawnMonsterAt). */
-const FLOOR_BOSSES = { 9: 'Dragon King', [BALROG_FLOOR]: 'Balrog' };
+const FLOOR_BOSSES = {
+    8: 'Arch-Lich', 9: 'Dragon King', [BALROG_FLOOR]: 'Balrog', 11: 'Demon Lord', 13: 'Ancient Wyrm',
+    16: 'Elder Dragon', 18: 'Abyssal Titan', 20: 'The Nameless One'
+};
+
+/** During a Blood Moon a quarter of the monsters from this floor down are `bloodMoonOnly` ones. */
+const BLOOD_MOON_FLOOR = 5;
 
 function getSpawnPool(floor) {
     const tier = SPAWN_TABLE.find(t => floor <= t.maxFloor);

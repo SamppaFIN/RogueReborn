@@ -10,7 +10,7 @@ const AUTOSAVE_KEY = 'autonomous_rogue_autosave';
 const SAVE_VERSION = 2;
 
 // Player fields that must not be stored: a live reference to a monster and one-off UI state
-const PLAYER_TRANSIENT_FIELDS = ['lastAttackedBy', '_merchantItems', '_merchantMode'];
+const PLAYER_TRANSIENT_FIELDS = ['lastAttackedBy'];
 
 let lastAutosavedFloor = null;
 
@@ -118,6 +118,7 @@ function applySave(save) {
     if (save.version >= 2) restoreFullSave(save);
     else restoreLegacySave(save);
     syncGearMaxHp(); // saves from before gear changed max HP
+    sortMaterialsIntoPouch();
 
     // Nothing from the previous session may keep steering the player
     activePath = null;

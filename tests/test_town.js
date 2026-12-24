@@ -111,26 +111,24 @@ describe('Town — Quests', () => {
 });
 
 describe('Town — Relic Altar', () => {
-    const COMPONENT = `{ ...ITEM_DB.find(i => i.name === 'Magic Component') }`;
-
     it('purifies worn cursed gear: bonuses are restored and it comes off', () => {
         const game = townGame(`const sword = { ...ITEM_DB.find(i => i.name === 'Longsword') }; var base = sword.atkBonus;
             Object.assign(sword, { cursed: true, atkBonus: -base + 1, name: 'Flaming Longsword of Speed' }); // reforged once while cursed
-            player.equipment.weapon = sword; player.inventory = [${COMPONENT}, ${COMPONENT}]; bump('altar');`);
+            player.equipment.weapon = sword; addMaterial('Magic Component', 2); bump('altar');`);
         assert(game.elements.altarItems.innerHTML.includes('Cursed Flaming Longsword of Speed'));
         game.run('purifyItem(0)');
         assertEqual(game.get('player.equipment.weapon.atkBonus'), game.get('base + 1'));
-        assertEqual(game.get('player.inventory.length'), 1, 'One component is used');
+        assertEqual(game.get(`materialCount('Magic Component')`), 1, 'One component is used');
         assert(game.elements.altarItems.innerHTML.includes('Nothing you carry is cursed'));
         game.run(`closeAllModals(); unequipSlot('weapon')`);
         assertEqual(game.get('player.equipment.weapon'), null);
     });
 
     it('artifacts cost three components and keep their powers', () => {
-        const game = townGame(`var ring = { ...ITEM_DB.find(i => i.name === 'Eye of Chaos') }; player.inventory = [ring, ${COMPONENT}, ${COMPONENT}]; bump('altar'); purifyItem(0);`);
-        assertEqual(game.get('[ring.cursed, player.inventory.length]').join(), 'true,3', 'Two components are not enough');
-        game.run(`player.inventory.push(${COMPONENT}); purifyItem(0);`);
-        assertEqual(game.get('[ring.cursed, ring.atkBonus, player.inventory.length]').join(), 'false,25,1');
+        const game = townGame(`var ring = { ...ITEM_DB.find(i => i.name === 'Eye of Chaos') }; player.inventory = [ring]; addMaterial('Magic Component', 3); addMaterial('Magic Component', -1); bump('altar'); purifyItem(0);`);
+        assertEqual(game.get(`[ring.cursed, materialCount('Magic Component')]`).join(), 'true,2', 'Two components are not enough');
+        game.run(`addMaterial('Magic Component', 1); purifyItem(0);`);
+        assertEqual(game.get(`[ring.cursed, ring.atkBonus, materialCount('Magic Component')]`).join(), 'false,25,0');
     });
 
     it('restores exactly what the generator cursed', () => {
@@ -140,7 +138,7 @@ describe('Town — Relic Altar', () => {
                 if (!it || !it.cursed || it.artifact) continue;
                 const t = ITEM_DB.filter(t => t.type === it.type && it.name.includes(t.name)).sort((a, b) => b.name.length - a.name.length)[0];
                 if (t.cursed) continue;
-                n++; player.inventory = [it, ${COMPONENT}]; purifyItem(0);
+                n++; player.inventory = [it]; addMaterial('Magic Component'); purifyItem(0);
                 if (it.atkBonus !== t.atkBonus || it.defBonus !== t.defBonus) wrong.push([it.name, it.atkBonus, t.atkBonus]);
             }`);
         assertGreater(game.get('n'), 30);
@@ -149,17 +147,38 @@ describe('Town — Relic Altar', () => {
 });
 
 describe('Town — Services', () => {
-    it('the inn cures poison, confusion and blindness, also at full health', () => {
-        const game = townGame(`player.gold = 40; player.hp = 5; Object.assign(player, { poisonTimer: 30, confusedTimer: 9, blindTimer: 9 }); bump('healer'); buyHeal();`);
-        assertEqual(game.get('[player.hp === player.maxHp, player.poisonTimer, player.confusedTimer, player.blindTimer, player.gold]').join(), 'true,0,0,0,20');
+    it('item names show the real bonuses, also after reforging', () => {
+        const game = townGame(`player.gold = 1000; addMaterial('Scrap Metal', 9); player.equipment.weapon = { ...ITEM_DB.find(i => i.name === 'Longsword'), identified: true }; upgradeEquipped('weapon');`);
+        assertEqual(game.get('getItemName(player.equipment.weapon)'), 'Longsword (+4 ATK)');
+        assertEqual(game.get(`getItemName({ type: 'armor', name: 'Chain Mail', defBonus: -3, atkBonus: 1, cursed: true, identified: true })`), 'Cursed Chain Mail (+1 ATK, -3 DEF)');
+        assertEqual(game.get(`getItemName({ type: 'ring', name: 'Ring of Speed', identified: true })`), 'Ring of Speed');
+        assertEqual(game.get(`getItemName({ type: 'helm', name: 'Blessed Leather Cap', blessed: true, identified: true })`), 'Blessed Leather Cap');
+        assertEqual(game.get(`getItemName({ type: 'weapon', name: 'Sharp Spear', atkBonus: 3, plusAtk: 2, plusDef: 1, identified: true })`), 'Sharp Spear (+5 ATK, +1 DEF)');
+    });
+
+    it('the bonuses in names are the ones combat uses', () => {
+        const game = townGame(`currentFloor = 9; player.def = 50; var wrong = [], n = 0; const naked = () => { for (const s in player.equipment) player.equipment[s] = null; return [getEffectiveAtk(), getEffectiveDef()]; };
+            for (let i = 0; i < 4000 && n < 80; i++) { items = []; spawnRandomItemAt(1, 1); const it = items[0]; if (!it || !['weapon', 'armor', 'helm', 'shield'].includes(it.type) || !(it.plusAtk || it.plusDef) || it.sentient) continue;
+                n++; it.identified = true; const [atk, def] = naked(); player.equipment[it.type === 'shield' ? 'offhand' : it.effect === 'bow' || it.effect === 'crossbow' ? 'weapon' : it.type] = it;
+                const shown = k => Number((getItemName(it).match(new RegExp('([+-][0-9]+) ' + k)) || [0, 0])[1]);
+                if (getEffectiveAtk() - atk !== shown('ATK') || getEffectiveDef() - def !== shown('DEF')) wrong.push(getItemName(it)); }`);
+        assertGreater(game.get('n'), 40);
+        assertEqual(game.get('wrong').slice(0, 5).join('; '), '');
+    });
+
+    it('the inn cures poison, confusion, blindness and slowness, also at full health', () => {
+        const game = townGame(`player.gold = 40; player.hp = 5; Object.assign(player, { poisonTimer: 30, confusedTimer: 9, blindTimer: 9, slowedTimer: 9 }); bump('healer'); buyHeal();`);
+        assertEqual(game.get('[player.hp === player.maxHp, player.poisonTimer, player.confusedTimer, player.blindTimer, player.slowedTimer, player.gold]').join(), 'true,0,0,0,0,20');
         game.run('player.poisonTimer = 30; openInnkeeper(); buyHeal();');
         assertEqual(game.get('[player.poisonTimer, player.gold]').join(), '0,0');
     });
 
     it('reforging a cursed weapon costs scrap', () => {
         const game = townGame(`player.gold = 1000; player.equipment.weapon.atkBonus = -4; openBlacksmith();`);
-        assertEqual(game.elements['bs-cost-weapon'].innerText, '50g + 1 Scrap');
+        assertEqual(game.elements['bs-cost-weapon'].innerText, '50g + 1 Scrap (you have 0)');
         assert(game.elements['bs-btn-weapon'].disabled);
+        game.run(`addMaterial('Scrap Metal', 2); upgradeEquipped('weapon');`);
+        assertEqual(game.get(`[player.equipment.weapon.atkBonus, materialCount('Scrap Metal'), player.gold]`).join(), '-3,1,950');
     });
 
     it('the gambler does not take money for an item that does not fit', () => {
@@ -220,10 +239,15 @@ describe('Town — Cartographer', () => {
 
 describe('Dungeon — Lore altars', () => {
     it('an altar tells its story, gives XP and crumbles', () => {
-        const game = townGame(`currentFloor = 2; const key = RANDOM_LORE_POOL[0]; map[5][5] = { type: 'lore_altar', char: '&', loreKey: key }; map[6][5] = { type: 'floor' };
+        const game = townGame(`currentFloor = 2; map[5][5] = { type: 'lore_altar', char: '&' }; map[6][5] = { type: 'floor' };
             entities = [player]; player.x = 6; player.y = 5; player.energy = 100; attemptAction(player, { type: 'move', dx: -1, dy: 0 });`);
         assertEqual(game.get('[player.x, player.xp, player.discoveredLore.length, map[5][5].type]').join(), '6,15,1,floor');
-        assert(game.get('logged').some(m => m.includes(game.get('LORE_FRAGMENTS[RANDOM_LORE_POOL[0]].title'))));
+        const story = game.get('LORE_FRAGMENTS[player.discoveredLore[0]]');
+        assert(game.get('logged').some(m => m.includes(story.title)));
+        assertEqual(game.elements.loreText.innerText, story.text);
+        assertEqual(game.get('gameState'), 'LORE', 'The game must wait while the story is read');
+        game.fire('keydown', { key: 'Escape' });
+        assertEqual(game.get('gameState'), 'PLAYING');
     });
 
     it('auto-explore walks around it', () => {

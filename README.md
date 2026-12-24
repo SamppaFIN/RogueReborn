@@ -5,7 +5,7 @@ A fully-featured, turn-based HTML5 roguelike game built from the ground up, feat
 ## 🏰 Features
 
 **Town & Progression**
-- **TomeNET Town System**: The safe haven features distinct, house-like structures for all services. Includes an Inn (healing), Blacksmith (gear upgrades), Wizard Tower (ESP & enchantments), Bank (gold storage), and Alchemist.
+- **TomeNET Town System**: The safe haven features distinct, house-like structures for all services. Includes an Inn (healing), Blacksmith (gear upgrades), Wizard Tower (potions, scrolls & wands), Bank (gold storage), and Alchemist.
 - **Day/Night Cycle**: The town changes dynamically, spawning Beggars, Drunks, and special events depending on the time of day.
 - **Save/Load System**: The whole run is saved locally on every floor change and when you leave the page; pick it up again with **Continue** on the title screen. `F5` / `F9` save and load a separate manual slot.
 
@@ -14,7 +14,7 @@ A fully-featured, turn-based HTML5 roguelike game built from the ground up, feat
 - **Magical Vaults**: Deep in the dungeon (Floor 3+), find purple-walled vaults guarded by **Elite Vault Guards**. These contain specialized merchants or gambler dens but require a **Dungeon Key** to enter.
 - **Mimics & Traps**: Beware of "Gold Piles" or items that come alive! Mimics hide in plain sight starting from Floor 3.
 - **Hazards & Secrets**: Steer clear of dart/poison traps and lava fields. Find secret walls to uncover hidden caches of items (`Z` key to search).
-- **The Endless Abyss**: After floor 10, the dungeon transforms into an infinite, continuously scaling abyss where multiple mini-bosses and elite monsters roam together.
+- **The Endless Abyss**: After floor 10, the dungeon goes on without end, and every floor makes its monsters stronger. Named bosses wait on floors 11, 13, 16 and 18, and The Nameless One on floor 20.
 
 **Classes & Mechanics**
 - **Three Unique Classes**: Play as the **Warrior** (Combat Surge perks), **Mage** (Spell Mastery scaling), or **Rogue** (Sneak attacks & backstabbing unseen foes).
@@ -30,7 +30,7 @@ A fully-featured, turn-based HTML5 roguelike game built from the ground up, feat
 **Story & Progression**
 - **5-Stage Main Arc**: Uncover the mystery of the Balrog through a chain of quests: Whispers in the Dark → The King's Fragment → The Sealed Vault → The Dragon Guardian → The Sleeper Awakens.
 - **Side Quests**: Town NPCs offer dynamic side missions including bounty hunts, vault raids, and exploration goals.
-- **Lore Altars**: Bump into ancient altars (`&`) in the dungeon to read a fragment of the world's history and gain XP.
+- **Lore**: Ancient altars (`&`), scattered notes and quests tell the history of the mines in 57 pieces, collected in the journal (`J`). Every monster and item has a story of its own.
 - **Skill Trees**: Each class has a unique skill tree with 3 active and 3 passive skills. Earn Skill Points from quests and leveling, and spend them on skills or on STR, INT and DEX.
 
 ## 🕹️ Controls
@@ -39,7 +39,7 @@ A fully-featured, turn-based HTML5 roguelike game built from the ground up, feat
 |---|---|
 | **Movement** | `Arrow Keys`, `Numpad` (diagonals too, with or without NumLock), or `W`,`A`,`S`,`D` |
 | **Walk to** | Click a tile or a building; the walk stops when a monster is near |
-| **Auto-Run** | `Shift` + `Direction` |
+| **Auto-Run** | `Shift` + `Direction`: runs to the next junction, door, item or monster |
 | **Attack** | Bump into enemies |
 | **Reach Attack** | `T` (requires Spear/Halberd equipped) |
 | **Ranged Attack** | `F` (requires Bow/Crossbow equipped) |
@@ -74,9 +74,10 @@ You don't need any complex build tools. Just serve the directory via any local w
 ## 📖 Wiki & Documentation
 
 Detailed information on the game's intricate mechanics can be found in the `wiki/` directory:
-- [Bestiary](wiki/Bestiary.md) - Learn about the 25+ monster types, Elites, and Mini-bosses.
+- [Bestiary](wiki/Bestiary.md) - Every monster and boss with its floors, Elites and the Blood Moon.
 - [Arsenal & Items](wiki/Items.md) - Comprehensive list of Weapons, Armor, Artifacts, Wands, Potions, and Scrolls.
 - [Classes & Perks](wiki/Classes.md) - Details on Warrior, Mage, and Rogue progression.
+- [Lore](wiki/Lore.md) - Where to find the stories, and the world in short.
 - [Town Mechanics](wiki/Town.md) - Guides on the Innkeeper, Blacksmith, Wizard, and more.
 
 ## 🛠️ Tech Stack

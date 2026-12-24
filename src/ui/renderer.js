@@ -188,15 +188,6 @@ function updateUI() {
         }
     }
 
-    // Auto-hide sidebar on narrow screens
-    if (window.innerWidth < 900 && window.sidebarVisible === undefined) {
-        window.sidebarVisible = false;
-        const sidebar = document.getElementById('sidebar');
-        if (sidebar) sidebar.classList.add('mobile-sidebar-hidden');
-        const sBtn = document.getElementById('btn-toggle-sidebar');
-        if (sBtn) { sBtn.innerText = '📖'; sBtn.title = 'Show sidebar'; }
-    }
-
     // Mobile Controls visibility — actions ALWAYS visible, d-pad toggleable
     const mobileActions = document.getElementById('mobile-actions');
     if (mobileActions) {

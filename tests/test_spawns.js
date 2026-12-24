@@ -43,7 +43,7 @@ describe('Spawns — Generated Floors', () => {
 
     it('floors only contain monsters from their pool', () => {
         for (const floor of [1, 4, 7, 12]) {
-            const pool = game.get(`getSpawnPool(${floor}).map(t => t.name)`);
+            const pool = game.get(`getSpawnPool(${floor}).concat(ENEMY_TYPES.filter(t => t.floorGuardian === ${floor})).map(t => t.name)`);
             spawnedOn(game, floor, 10).flat().forEach(name => assertIncludes(pool, name, `${name} should not spawn on floor ${floor}`));
         }
     });
