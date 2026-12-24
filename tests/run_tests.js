@@ -99,6 +99,7 @@ function loadGameContext() {
         'src/data/items.js',
         'src/ui/renderer.js', // Particle, used by monster speech
         'src/systems/combat.js',
+        'src/systems/effects.js',
         'src/systems/ai.js'
     ];
 
@@ -215,6 +216,7 @@ const testFiles = [
     'tests/test_ai.js',
     'tests/test_spawns.js',
     'tests/test_timers.js',
+    'tests/test_effects.js',
     'tests/test_save.js'
 ];
 

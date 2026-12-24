@@ -513,8 +513,22 @@ function processMonsterAI(e) {
 
     const dx = player.x - e.x;
     const dy = player.y - e.y;
-    const dist = Math.abs(dx) + Math.abs(dy);
-    const visible = (map[e.x] && map[e.x][e.y]) ? map[e.x][e.y].visible : false;
+    let dist = Math.abs(dx) + Math.abs(dy);
+    let visible = (map[e.x] && map[e.x][e.y]) ? map[e.x][e.y].visible : false;
+
+    // A hidden player is only noticed from the next tile, and then half of the time
+    if (e.hp < e.hpLastTurn) revealPlayer();
+    const statusDecided = processMonsterStatus(e);
+    e.hpLastTurn = e.hp;
+    if (statusDecided) return;
+    if (isPlayerHidden() && !(Math.abs(dx) <= 1 && Math.abs(dy) <= 1 && Math.random() < 0.5)) {
+        if (dist <= 2) {
+            attemptAction(e, { type: 'wait' });
+            return;
+        }
+        dist = 99;
+        visible = false;
+    }
 
     // Support buff decay
     if (e.supportBuffTimer && e.supportBuffTimer > 0) {
@@ -671,7 +685,7 @@ function processMonsterAI(e) {
     let template = typeof ENEMY_TYPES !== 'undefined' ? ENEMY_TYPES.find(t => t.name === baseName) : null;
     let pers = e.personality || (template && template.personality) || null;
 
-    if (pers && map[e.x] && map[e.x][e.y] && map[e.x][e.y].visible) {
+    if (pers && visible) {
         if (!e.chattedTimer) e.chattedTimer = 0;
         if (e.chattedTimer > 0) e.chattedTimer--;
 
@@ -820,7 +834,9 @@ function computeFOV() {
         for (let y = 0; y < MAP_HEIGHT; y++) map[x][y].visible = false;
     }
 
-    const radius = currentFloor === 0 ? 15 : (player.blindTimer > 0 ? 2 : 8); // #52 Blindness reduces FOV
+    let radius = player.lightTimer > 0 ? 14 : 8; // Scroll of Light
+    if (currentFloor === 0) radius = 15;
+    if (player.blindTimer > 0) radius = 2; // #52 Blindness reduces FOV
     const px = player.x; const py = player.y;
 
     map[px][py].visible = true; map[px][py].explored = true;

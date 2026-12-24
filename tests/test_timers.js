@@ -30,8 +30,10 @@ function runFrames(game, frames) {
 describe('Timers — Buffs', () => {
     it('every buff runs out in play', () => {
         const game = startIn('Warrior');
-        ['speed_boost', 'invisibility', 'heroism', 'bless', 'rune_protect', 'magic_lamp'].forEach(e => use(game, e));
-        const timers = game.get('BUFF_TIMERS.map(b => b.timer)');
+        const timers = game.get('STATUS_TIMERS.filter(s => s.message).map(s => s.timer)');
+        ['speed_boost', 'invisibility', 'heroism', 'bless', 'rune_protect', 'magic_lamp', 'berserk', 'sanctuary', 'resist_ice',
+            'temp_maxhp', 'confuse_self', 'blind_self'].forEach(e => use(game, e));
+        game.run('player.vanishTimer = 15; player.combatSurgeTimer = 20;');
         timers.forEach(t => assertGreater(game.get(`player.${t}`), 0, `${t} did not start`));
 
         playTurns(game, 5);
@@ -40,22 +42,29 @@ describe('Timers — Buffs', () => {
         playTurns(game, 100);
         timers.forEach(t => assertEqual(game.get(`player.${t}`), 0, `${t} never ran out`));
         assertEqual(game.get('player.runeProtectAmount'), 0);
+        assertEqual(game.get('player.maxHp'), 40, 'Fortitude should give back the extra max HP');
     });
 
-    it('Heroism raises DEF only while it lasts', () => {
-        const game = startIn('Warrior');
-        const before = game.get('getEffectiveDef()');
-        use(game, 'heroism');
-        assertGreater(game.get('getEffectiveDef()'), before);
-        playTurns(game, 16);
-        assertEqual(game.get('getEffectiveDef()'), before);
-    });
+    for (const [effect, bonus] of [['heroism', 5], ['bless', 2]]) {
+        it(`${effect} gives +${bonus} ATK and DEF only while it lasts`, () => {
+            const game = startIn('Warrior');
+            const [atk, def] = game.get('[getEffectiveAtk(), getEffectiveDef()]');
+            use(game, effect);
+            assertEqual(String(game.get('[getEffectiveAtk(), getEffectiveDef()]')), String([atk + bonus, def + bonus]));
+            playTurns(game, 21);
+            assertEqual(String(game.get('[getEffectiveAtk(), getEffectiveDef()]')), String([atk, def]));
+        });
+    }
 
-    it('buffs do not run out while the player stands still', () => {
+    it('nothing happens to a player who stands still', () => {
         const game = startIn('Warrior');
+        runFrames(game, 20); // fill the energy bar
         use(game, 'heroism');
-        runFrames(game, 200);
-        assertGreater(game.get('player.heroismTimer'), 12);
+        game.run('player.poisonTimer = 60; player.hp = 20;');
+        const state = '[player.heroismTimer, player.poisonTimer, player.hp, player.food]';
+        const before = game.get(state);
+        game.run('for (let i = 0; i < 3500; i++) runLogicalTick();'); // about 3 minutes
+        assertEqual(String(game.get(state)), String(before));
     });
 
     it('nothing advances while a menu is open', () => {

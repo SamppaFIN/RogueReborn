@@ -28,6 +28,7 @@ window.getLineOfSight = function(x0, y0, x1, y1) {
 };
 
 window.useClassSkill = function() {
+    if (blockedByParalysis()) return;
     if (player.skillCooldown > 0) {
         logMessage(`Skill is on cooldown! (${player.skillCooldown} actions left)`, 'damage');
         return;
@@ -164,7 +165,7 @@ window.executeFireball = function(tx, ty) {
                         player.hp -= sdmg;
                         logMessage("You are burned by your own spell!", 'damage');
                         spawnParticle(player.x, player.y, `-${sdmg}`, '#e74c3c');
-                        if (player.hp <= 0) handleDeath();
+                        if (player.hp <= 0) showGameOverModal('Own Fireball');
                     }
                 }
             }
@@ -190,7 +191,6 @@ window.castVanish = function() {
     logMessage("You vanish into the shadows...", 'magic');
     spawnParticle(player.x, player.y, "VANISH", '#333');
     
-    player.invisible = true;
     player.vanishTimer = 15;
     player.skillCooldown = SKILL_COOLDOWNS['Rogue'] * 1.2;
     player.energy -= ENERGY_THRESHOLD;

@@ -1073,6 +1073,7 @@ window.unequipSlot = function (slot) {
             return;
         }
         player.equipment[slot] = null;
+        syncGearMaxHp();
         if (item.effect === 'esp') player.hasESP = false;
         player.inventory.push(item);
         logMessage(`You unequip ${getItemName(item)}.`, 'magic');
@@ -1133,6 +1134,8 @@ window.openItemModal = function (indexOrSlot) {
         if (item.speedBonus) stats += `💨 SPD ${item.speedBonus > 0 ? '+' : ''}${item.speedBonus} `;
         if (item.speedPenalty) stats += `💨 SPD -${item.speedPenalty} `;
         if (item.charges !== undefined) stats += `⚡ Charges: ${item.charges} `;
+        if (item.maxHpBonus) stats += `❤️ Max HP +${item.maxHpBonus} `;
+        if (item.maxHpPenalty) stats += `❤️ Max HP -${item.maxHpPenalty} `;
         if (item.spellBoost) stats += `✨ SpellBoost +${item.spellBoost} `;
         if (item.element) stats += `🔥 ${item.element} `;
         if (item.reach) stats += `📏 Reach: ${item.reach} `;

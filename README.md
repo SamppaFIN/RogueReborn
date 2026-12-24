@@ -18,7 +18,7 @@ A fully-featured, turn-based HTML5 roguelike game built from the ground up, feat
 
 **Classes & Mechanics**
 - **Three Unique Classes**: Play as the **Warrior** (Combat Surge perks), **Mage** (Spell Mastery scaling), or **Rogue** (Sneak attacks & backstabbing unseen foes).
-- **Real-Time Combat Statuses**: Deal with Status Effects like Poison, Blindness, Paralysis, Confusion, and Fear. Look out for the fully responsive status HUD and colored HP bars under enemies.
+- **Combat Statuses**: Deal with Status Effects like Poison, Blindness, Paralysis, Confusion, and Fear. Look out for the fully responsive status HUD and colored HP bars under enemies.
 
 **Vast Arsenal**
 - **Extended Weaponry**: Utilize Halberds and Spears for two-tile reach attacks (`T`), or equip Shields in your dedicated OFFHAND slot.
@@ -44,6 +44,7 @@ A fully-featured, turn-based HTML5 roguelike game built from the ground up, feat
 | **Ranged Attack** | `F` (requires Bow/Crossbow equipped) |
 | **Inventory** | `I` |
 | **Use Items** | `1`-`9` |
+| **Rest** | `R` (until recovered or disturbed; costs food). On touch screens `W` |
 | **Search Walls**| `S` (searches adjacent tiles for secrets) |
 | **Stairs** | `<` (Up) / `>` (Down) |
 | **Recall** | Use Scroll (Town <-> Deepest Floor) |

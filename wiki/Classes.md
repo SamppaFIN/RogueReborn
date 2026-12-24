@@ -7,7 +7,7 @@ An indomitable force in melee combat.
 - **Starting Gear**: Sword, Shield, Potions of Minor Healing.
 - **Core Perk (Lvl 1)**: **Combat Surge**
   - Trigger: *Every 5 monster kills*
-  - Effect: Triggers a massive adrenaline rush granting **+2 ATK** for 20 ticks (`⚡ SURGE` status in HUD).
+  - Effect: Triggers a massive adrenaline rush granting **+2 ATK** for 20 turns (`⚡ SURGE` status in HUD).
 - **Level 3 Perk**: **Toughened Armor**
   - Effect: Permanent **+1 DEF** increase.
 - **Level 5 Perk**: **Weapon Mastery**
@@ -28,7 +28,7 @@ A fragile but devastating force, wielding powerful offensive and utility magic.
 A swift, cunning combatant who strikes from the shadows.
 - **Starting Gear**: Paired Daggers (double strike), Bow, Lockpicks (Dungeon Keys).
 - **Core Perk (Lvl 1)**: **Backstab**
-  - Trigger: *When attacking a monster from a direction it hasn't spotted you yet (from outside FOV / invisible)*
+  - Trigger: *When attacking a sleeping monster, or while hidden (Vanish, Potion of Invisibility). A hit that does not kill gives you away.*
   - Effect: The first hit deals **2× Damage**. Stacks devastatingly well with Gelatinous Cubes or tight corners.
 - **Level 3 Perk**: **Fleet Footed**
   - Effect: Permanent **+2 Speed** increase (allows outrunning most mid-game monsters).
@@ -45,6 +45,7 @@ A swift, cunning combatant who strikes from the shadows.
 - *Beware*: **Mind Flayers** can permanently drain your accumulated XP with each strike!
 
 ## ⚡ Passive HP Regeneration
-- While not poisoned, the player regenerates **1 HP every 15 acted turns**.
+- While not poisoned, the player regenerates **1 HP every 15 turns**. Press `R` to rest until recovered.
+- Healing, hunger, cooldowns and status effects only advance with turns: standing still costs nothing.
 - The **Potion of Regeneration** grants a temporary boost: **+1 HP per tick for 30 ticks**.
-- The **Amulet of Regeneration** provides permanent passive healing.
+- The **Amulet of Regeneration** triples passive healing (1 HP every 5 turns).

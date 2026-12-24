@@ -465,6 +465,16 @@ function processAutoPlay() {
     
     if (gameState !== 'PLAYING') return;
 
+    // Eat food when hungry (TomeNet hunger system)
+    if (typeof player.food !== 'undefined' && player.food < 500) {
+        const foodIdx = player.inventory.findIndex(i => i.effect === 'food' || i.effect === 'food_heal');
+        if (foodIdx >= 0) {
+            console.log(`[Autoplay] Eating ${player.inventory[foodIdx].name} (hunger: ${player.food})`);
+            window.useItem(foodIdx);
+            return;
+        }
+    }
+
     // --- STUCK DETECTION (Enhanced: detects A↔B ping-pong) ---
     const posKey = `${player.x},${player.y}`;
     window._autoplayPosHistory = window._autoplayPosHistory || [];
@@ -640,16 +650,6 @@ function processAutoPlay() {
         const healIdx = player.inventory.findIndex(i => i.effect === 'heal' || i.effect === 'full_heal');
         if (healIdx >= 0) {
             window.useItem(healIdx);
-            return;
-        }
-    }
-
-    // Priority 1.5: Eat food when hungry (TomeNet hunger system)
-    if (typeof player.food !== 'undefined' && player.food < 500) {
-        const foodIdx = player.inventory.findIndex(i => i.effect === 'food' || i.effect === 'food_heal');
-        if (foodIdx >= 0) {
-            console.log(`[Autoplay] Eating ${player.inventory[foodIdx].name} (hunger: ${player.food})`);
-            window.useItem(foodIdx);
             return;
         }
     }

@@ -475,6 +475,14 @@ function spawnRandomItemAt(x, y) {
         if ((currentFloor || 0) >= 3 && Math.random() < 0.02) goldItem.isMimic = true;
         items.push(goldItem);
     } else {
+        // 15% of the finds are food, so that a long descent does not end in starvation
+        if (Math.random() < 0.15) {
+            const food = ITEM_DB.filter(i => i.type === 'food' && currentFloor >= (i.minFloor || 1));
+            if (food.length > 0) {
+                spawnItem(x, y, food[Math.floor(Math.random() * food.length)]);
+                return;
+            }
+        }
         // Artifact drop chance scales with depth -> 0.005 + (currentFloor * 0.002) (e.g. at Floor 10 = 2.5%, Floor 20 = 4.5%)
         let artChance = 0.005 + ((currentFloor || 0) * 0.002);
         if (Math.random() < artChance) {
@@ -548,6 +556,8 @@ function runLogicalTick() {
     let subTicks = 1;
     if ((typeof window.isAutoPlayActive !== 'undefined' && window.isAutoPlayActive) || isAutoRunning || isAutoExploring || (activePath && activePath.length > 0)) {
         subTicks = 10; // Process up to 10 steps per heartbeat for all auto modes (matches spacebar)
+    } else if (isResting) {
+        subTicks = 100;
     }
 
     for (let st = 0; st < subTicks && gameState === 'PLAYING'; st++) {
@@ -555,6 +565,7 @@ function runLogicalTick() {
         const energyBefore = player.energy;
         player.energy = Math.min(200, player.energy + getEffectiveSpeed());
         advancePlayerTurns(player.energy - energyBefore);
+        if (gameState !== 'PLAYING') return; // Gas or a hazard can kill
         for (let e of entities) {
             if (!e.isPlayer && e.hp > 0 && e.blocksMovement) {
                 e.energy = Math.min(200, e.energy + (e.speed || 10));
@@ -566,10 +577,11 @@ function runLogicalTick() {
 
         // 2. Process Player Actions
         if (player.energy >= ENERGY_THRESHOLD) {
-            // Status & Regen (once per heartbeat)
-            if (st === 0) processPlayerTimedEffects();
-            
-            if (typeof window.isAutoPlayActive !== 'undefined' && window.isAutoPlayActive) {
+            if (player.paralyzedTimer > 0) {
+                loseParalyzedTurn();
+            } else if (isResting) {
+                restOneTurn();
+            } else if (typeof window.isAutoPlayActive !== 'undefined' && window.isAutoPlayActive) {
                 const prevX = player.x, prevY = player.y;
                 const prevEnergy = player.energy;
                 if (typeof processAutoPlay === 'function') processAutoPlay();
@@ -636,67 +648,31 @@ function runLogicalTick() {
         }
 
         // Stop fast-ticking if we're no longer in an auto mode
-        if (!isAutoRunning && !isAutoExploring && (!activePath || activePath.length === 0)) {
+        if (!isAutoRunning && !isAutoExploring && !isResting && (!activePath || activePath.length === 0)) {
             break;
         }
     }
 }
 
 /**
- * Temporary buffs from potions, scrolls and wands. Durations are in player turns.
- */
-const BUFF_TIMERS = [
-    { timer: 'hasteTimer', message: 'Haste fades.', onEnd: () => { player.hasteBonus = 0; } },
-    { timer: 'invisibleTimer', message: 'You become visible.' },
-    { timer: 'heroismTimer', message: 'Heroism fades.' },
-    { timer: 'blessTimer', message: 'Blessing fades.' },
-    { timer: 'runeProtectTimer', message: 'Rune of Protection fades.', onEnd: () => { player.runeProtectAmount = 0; } },
-    { timer: 'lightTimer', message: 'Light fades.', onEnd: () => computeFOV() }
-];
-
-function tickBuffTimers() {
-    for (const buff of BUFF_TIMERS) {
-        if (!(player[buff.timer] > 0)) continue;
-        player[buff.timer]--;
-        if (player[buff.timer] === 0) {
-            if (buff.onEnd) buff.onEnd();
-            logMessage(buff.message, 'hint');
-        }
-    }
-}
-
-/**
  * One turn = ENERGY_THRESHOLD energy regained. Measuring energy instead of heartbeats means every
- * way of acting (keys, touch, skills, autoplay) counts the same, and buffs do not run out while
- * the player stands still with full energy, thinking.
+ * way of acting (keys, touch, skills, autoplay) counts the same, and nothing advances (hunger,
+ * poison, healing, buffs) while the player stands still with full energy, thinking.
  */
 function advancePlayerTurns(energyGained) {
     player.turnProgress = (player.turnProgress || 0) + energyGained;
     while (player.turnProgress >= ENERGY_THRESHOLD) {
         player.turnProgress -= ENERGY_THRESHOLD;
-        tickBuffTimers();
+        tickStatusTimers();
+        processPlayerTimedEffects();
+        if (gameState !== 'PLAYING') return;
     }
 }
 
+/** Everything that happens to the player once per turn, besides STATUS_TIMERS. */
 function processPlayerTimedEffects() {
-    if (!player) return;
-
-    // #19 Berserk & Vanish
-    if (player.berserkTimer > 0) {
-        player.berserkTimer--;
-        if (player.berserkTimer === 0) logMessage("Your berserk rage subsides.", "hint");
-    }
-    if (player.vanishTimer > 0) {
-        player.vanishTimer--;
-        if (player.vanishTimer === 0) {
-            player.invisible = false;
-            logMessage("You emerge from the shadows.", "hint");
-        }
-    }
-
     // Skill Cooldowns
     if (player.skillCooldown > 0) player.skillCooldown--;
-    if (player.combatSurgeTimer > 0) player.combatSurgeTimer--;
 
     // Standard Statuses
     if (player.poisonTimer > 0) {
@@ -707,23 +683,10 @@ function processPlayerTimedEffects() {
         }
         if (player.poisonTimer === 0) logMessage("You recovered from poison.", "magic");
     }
-    if (player.confusedTimer > 0) {
-        player.confusedTimer--;
-        if (player.confusedTimer === 0) logMessage("Your head clears.", "magic");
-    }
-    if (player.blindTimer > 0) {
-        player.blindTimer--;
-        if (player.blindTimer === 0) logMessage("Your vision returns.", "magic");
-    }
-    if (player.paralyzedTimer > 0) {
-        player.paralyzedTimer--;
-        if (player.paralyzedTimer === 0) logMessage("You can move again!", "magic");
-    }
 
     // #36 Cursed Relic Drawbacks (Eye of Chaos)
-    if (player.equipment.ring && player.equipment.ring.name === 'Eye of Chaos') {
-        if (Math.random() < 0.02) {
-            player.confusedTimer = (player.confusedTimer || 0) + 5;
+    if (equippedItems().some(i => i.name === 'Eye of Chaos')) {
+        if (Math.random() < 0.02 && confusePlayer(5)) {
             logMessage("The Eye of Chaos pulses! Your mind is clouded!", "damage");
             spawnParticle(player.x, player.y, "CONFUSED!", "#9b59b6");
         }
@@ -736,7 +699,7 @@ function processPlayerTimedEffects() {
     }
     if (player.hp < player.maxHp && (!player.poisonTimer || player.poisonTimer <= 0)) {
         player.regenTimer = (player.regenTimer || 0) + 1;
-        if (player.regenTimer >= 15) {
+        if (player.regenTimer >= (hasEquipEffect('regeneration') ? 5 : 15)) {
             player.hp++;
             player.regenTimer = 0;
         }
@@ -763,15 +726,7 @@ function processPlayerTimedEffects() {
 
     // --- Floor Hazard Damage ---
     if (window.floorHazard && Math.random() < 0.05) { // 5% chance per tick to take damage
-        let hasResist = false;
-        let ringEffect = player.equipment.ring ? player.equipment.ring.effect : null;
-        let amuletEffect = player.equipment.amulet ? player.equipment.amulet.effect : null;
-        
-        if (window.floorHazard === 'fire' && (ringEffect === 'resist_fire' || amuletEffect === 'resist_fire')) hasResist = true;
-        if (window.floorHazard === 'ice' && (ringEffect === 'resist_ice' || amuletEffect === 'resist_ice')) hasResist = true;
-        if (window.floorHazard === 'poison' && (ringEffect === 'resist_poison' || amuletEffect === 'resist_poison')) hasResist = true;
-
-        if (!hasResist) {
+        if (!resistsElement(window.floorHazard)) {
             const hazDmg = 1 + Math.floor(currentFloor / 5);
             player.hp -= hazDmg;
             
@@ -788,21 +743,18 @@ function processPlayerTimedEffects() {
     }
 
     // TomeNet-inspired Hunger System
-    if (typeof player.food !== 'undefined') {
-        player.food = Math.max(0, player.food - 1);
-        
-        // Hunger thresholds
-        if (player.food === 500) {
-            logMessage('You are getting hungry.', 'hint');
-        } else if (player.food === 200) {
-            logMessage('You are very hungry!', 'damage');
-        } else if (player.food === 0) {
-            // Starving: lose HP
-            player.hp = Math.max(1, player.hp - 1);
-            if (totalTurns % 10 === 0) {
-                spawnParticle(player.x, player.y, '-1 STARVING', '#e67e22');
-                logMessage('You are starving! Find food!', 'damage');
-            }
+    if (player.food > 0) {
+        player.food--;
+        player.starvingTurns = 0;
+        if (player.food === 500) logMessage('You are getting hungry.', 'hint');
+        else if (player.food === 200) logMessage('You are very hungry!', 'damage');
+    } else if (player.food === 0) {
+        // Starving: lose HP
+        player.hp = Math.max(1, player.hp - 1);
+        player.starvingTurns = (player.starvingTurns || 0) + 1;
+        if (player.starvingTurns % 10 === 1) {
+            spawnParticle(player.x, player.y, '-1 STARVING', '#e67e22');
+            logMessage('You are starving! Find food!', 'damage');
         }
     }
 }

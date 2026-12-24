@@ -35,6 +35,7 @@ function initMobileControls() {
         if (btn) {
             const trigger = (e) => {
                 e.preventDefault();
+                if (stopResting('You stop resting.')) return;
                 actionFn();
             };
             btn.addEventListener('touchstart', trigger, { passive: false });
@@ -59,7 +60,9 @@ function initMobileControls() {
 
     // Wait button
     handleAction('btn-wait', () => {
-        if (gameState === 'PLAYING' && player.energy >= ENERGY_THRESHOLD) {
+        if (gameState === 'PLAYING' && restingWouldHelp() && !restObstacle() && startResting()) {
+            showFadeFeedback('btn-wait', 'REST', '#2ecc71');
+        } else if (gameState === 'PLAYING' && player.energy >= ENERGY_THRESHOLD) {
             if (typeof window.attemptAction === 'function') {
                 window.attemptAction(player, { type: 'wait' }, ACTION_COSTS.WAIT);
                 if (typeof window.render === 'function') window.render();

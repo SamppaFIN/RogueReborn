@@ -103,6 +103,7 @@ if (!window.inputHandlersInitialized) {
 });
 
     canvas.addEventListener('mousedown', e => {
+    if (stopResting('You stop resting.')) return;
     if (gameState === 'TARGETING') {
         executeTargetSpell();
         return;
@@ -153,6 +154,7 @@ if (!window.inputHandlersInitialized) {
     // --- Keyboard Input ---
     window.addEventListener('keydown', e => {
     keys[e.key] = true;
+    if (!e.repeat && stopResting('You stop resting.') && /^(r|escape)$/i.test(e.key)) return;
 
     // Close Modals
     if (e.key === 'Escape') {
@@ -310,6 +312,17 @@ if (!window.inputHandlersInitialized) {
             render();
             return;
         }
+    }
+
+    // Paralyzed: only menus, saving and movement (which attemptAction refuses) get through
+    if (gameState === 'PLAYING' && player.paralyzedTimer > 0 && /^([tqfmsg,<>1-9]|enter)$/i.test(e.key)) {
+        blockedByParalysis();
+        return;
+    }
+
+    if (e.key === 'r' || e.key === 'R') {
+        if (!e.repeat) startResting();
+        return;
     }
 
     if (e.key === 't' || e.key === 'T') {
@@ -763,7 +776,7 @@ function executeTargetSpell() {
     if (!item || item.charges <= 0) return;
 
     item.charges--;
-    const spellBoostBonus = player.equipment.armor?.spellBoost || 0;
+    const spellBoostBonus = equipmentBonus('spellBoost');
     logMessage(`You fire a ${(activeSpell || '').replace(/_/g, ' ')}!`, 'magic');
 
     const line = getLine(player.x, player.y, targetX, targetY);
@@ -801,8 +814,7 @@ function executeTargetSpell() {
                         let ent = getEntityAt(x, y);
                         if (ent && !ent.isPlayer && ent.hp > 0) {
                             ent.speed = Math.max(2, ent.speed - 5);
-                            ent.paralyzedTimer = (ent.paralyzedTimer || 0) + 5;
-                            logMessage(`${ent.name} is frozen!`, 'magic');
+                            if (afflictMonster(ent, 'paralyzedTimer', 5)) logMessage(`${ent.name} is frozen!`, 'magic');
                             ent.hp -= (5 + spellBoostBonus + lvlBonus);
                             spawnParticle(ent.x, ent.y, `-Frozen`, '#3498db');
                             if (ent.hp <= 0) handleMonsterDeath(ent);

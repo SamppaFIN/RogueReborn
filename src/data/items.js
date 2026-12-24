@@ -285,7 +285,7 @@ function applyEgo(item) {
             if (suf.atkBonus) item.plusAtk = (item.plusAtk || 0) + suf.atkBonus;
             if (suf.defBonus) item.plusDef = (item.plusDef || 0) + suf.defBonus;
             if (suf.speedBonus) item.speedBonus = (item.speedBonus || 0) + suf.speedBonus;
-            if (suf.maxHpBonus) item.maxHpBonus = (item.maxHpBonus || 0) + suf.maxHpBonus;
+            if (suf.maxHpBonus || suf.hpBonus) item.maxHpBonus = (item.maxHpBonus || 0) + (suf.maxHpBonus || suf.hpBonus);
             item.cost = Math.floor(item.cost * suf.costMul);
             item.ego = true;
         }

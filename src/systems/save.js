@@ -117,6 +117,7 @@ function applySave(save) {
     identifiedTypes = save.identifiedTypes || {};
     if (save.version >= 2) restoreFullSave(save);
     else restoreLegacySave(save);
+    syncGearMaxHp(); // saves from before gear changed max HP
 
     // Nothing from the previous session may keep steering the player
     activePath = null;
@@ -124,6 +125,7 @@ function applySave(save) {
     isAutoExploring = false;
     isAutoExploring_Aggressive = false;
     bufferedAction = null;
+    isResting = false;
     activeSpell = null;
     activeItemIndex = -1;
     visibleMonsters = new Set();

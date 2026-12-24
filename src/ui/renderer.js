@@ -93,12 +93,9 @@ function updateUI() {
     const statusEl = document.getElementById('ui-status');
     if (statusEl) {
         const statuses = [];
-        if (player.poisonTimer > 0) statuses.push(`<span style="color:#27ae60">☠ POISONED(${player.poisonTimer})</span>`);
-        if (player.confusedTimer > 0) statuses.push(`<span style="color:#9b59b6">? CONFUSED(${player.confusedTimer})</span>`);
-        if (player.blindTimer > 0) statuses.push(`<span style="color:#888">👁 BLIND(${player.blindTimer})</span>`);
-        if (player.paralyzedTimer > 0) statuses.push(`<span style="color:#e0c080">🔒 PARALYZED(${player.paralyzedTimer})</span>`);
-        if (player.combatSurgeTimer > 0) statuses.push(`<span style="color:#f1c40f">⚡ SURGE(${player.combatSurgeTimer})</span>`);
-        if (player.regenBoost > 0) statuses.push(`<span style="color:#2ecc71">♥ REGEN(${player.regenBoost})</span>`);
+        for (const { timer, label, color } of STATUS_TIMERS) {
+            if (label && player[timer] > 0) statuses.push(`<span style="color:${color}">${label}(${player[timer]})</span>`);
+        }
         
         // Phase V: Q Skill Cooldown tracking
         let skillName = (player.class === 'Warrior') ? 'Cleave' : (player.class === 'Rogue') ? 'Dash' : 'Fireball';
@@ -414,7 +411,7 @@ function render() {
                         drawTileRect(ox, oy, tile.visible ? '#0a1030' : '#0a0a15', TILE_SIZE, TILE_SIZE);
                     } else if (t === 'trap' || t === 'trapdoor') {
                         drawTileRect(ox, oy, tile.visible ? '#1a0a0a' : '#0a0a15', TILE_SIZE, TILE_SIZE);
-                        if (tile.visible) {
+                        if (tile.visible || !tile.hidden) {
                             ctx.fillStyle = color;
                             ctx.font = `${TILE_SIZE*0.5}px "Fira Code", monospace`;
                             ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

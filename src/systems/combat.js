@@ -67,6 +67,11 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
     }
 
     if (action.type === 'move') {
+        if (entity === player && !action.isSliding) {
+            if (blockedByParalysis()) return;
+            stopResting();
+            action = confusedMove(action);
+        }
         const tx = entity.x + action.dx;
         const ty = entity.y + action.dy;
 
@@ -345,7 +350,7 @@ function attemptAction(entity, action, energyCost = ENERGY_THRESHOLD) {
                 const kind = mapTile.trapKind;
                 logMessage(`You triggered a ${kind} trap!`, 'damage');
                 if (kind === 'dart')     { player.hp -= 5; spawnParticle(player.x, player.y, '-5 DART', '#e74c3c'); }
-                if (kind === 'poison')   { player.poisonTimer = (player.poisonTimer||0)+15; spawnParticle(player.x, player.y, 'POISON!', '#27ae60'); }
+                if (kind === 'poison' && poisonPlayer(15)) spawnParticle(player.x, player.y, 'POISON!', '#27ae60');
                 if (kind === 'teleport') {
                     let rx, ry, tries=0;
                     do { rx=Math.floor(Math.random()*MAP_WIDTH); ry=Math.floor(Math.random()*MAP_HEIGHT); tries++; }
@@ -504,18 +509,16 @@ function collectItems(x, y) {
 }
 
 function getEffectiveAtk() {
-    let base = player.atk;
+    let base = player.atk + equipmentBonus('atkBonus', 'plusAtk');
     const wep = player.equipment.weapon;
-    if (wep && (wep.durability === undefined || wep.durability > 0)) {
-        base += (wep.atkBonus || 0);
-        base += (wep.plusAtk || 0); // #Infinite: Enhancement bonus
-        // #38 Sentient Weapon Level Bonus
-        if (wep.sentient && wep.itemLvl) base += (wep.itemLvl * 2);
-    }
-    if (player.equipment.ring && player.equipment.ring.name === 'Eye of Chaos') base += 25;
-    if (player.equipment.amulet?.effect === 'strength') base += 2;
+    // #38 Sentient Weapon Level Bonus
+    if (wep && !(wep.durability <= 0) && wep.sentient && wep.itemLvl) base += (wep.itemLvl * 2);
+    if (hasEquipEffect('strength')) base += 2;
     // #16 Attribute Scaling (STR)
     base += Math.floor((player.stats.str - 10) / 2);
+    // Status buffs
+    if (player.heroismTimer > 0) base += (player.heroismAtk || 0);
+    if (player.blessTimer > 0) base += (player.blessAtk || 0);
     // #19 Berserk Bonus
     if (player.berserkTimer > 0) base += 10;
     // #VIII Combat Surge
@@ -524,43 +527,14 @@ function getEffectiveAtk() {
 }
 
 function getEffectiveDef() {
-    let base = player.def;
+    let base = player.def + equipmentBonus('defBonus', 'plusDef');
     // Status buffs
     if (player.heroismTimer > 0) base += (player.heroismDef || 0);
     if (player.blessTimer > 0) base += (player.blessDef || 0);
-    // Rune of Protection (added separately in damage calc)
-    const eq = player.equipment;
-    if (eq.armor && (eq.armor.durability === undefined || eq.armor.durability > 0)) {
-        base += (eq.armor.defBonus || 0);
-        base += (eq.armor.plusDef || 0); // #Infinite: Enhancement bonus
-    }
-    if (eq.helm && (eq.helm.durability === undefined || eq.helm.durability > 0)) {
-        base += (eq.helm.defBonus || 0);
-        base += (eq.helm.plusDef || 0); // #Infinite: Enhancement bonus
-    }
-    if (eq.shield && (eq.shield.durability === undefined || eq.shield.durability > 0)) {
-        base += (eq.shield.defBonus || 0);
-        base += (eq.shield.plusDef || 0); // #Infinite: Enhancement bonus
-    }
-    if (eq.ring) {
-        base += (eq.ring.defBonus || 0);
-        base += (eq.ring.plusDef || 0);
-    }
-    if (eq.amulet) {
-        base += (eq.amulet.defBonus || 0);
-        base += (eq.amulet.plusDef || 0);
-    }
 
     // #37 Set Bonuses (Sun Set: 3 pieces = +5 DEF)
-    let sunCount = 0;
-    Object.values(player.equipment).forEach(i => { if (i && i.set === 'Sun') sunCount++; });
-    if (sunCount >= 3) base += 5;
+    if (equippedItems().filter(i => i.set === 'Sun').length >= 3) base += 5;
 
-    // #13 Shield / Offhand (legacy check)
-    if (eq.offhand && (eq.offhand.durability === undefined || eq.offhand.durability > 0)) {
-        base += (eq.offhand.defBonus || 0);
-        base += (eq.offhand.plusDef || 0);
-    }
     // #16 Attribute Scaling (DEX)
     base += Math.floor((player.stats.dex - 10) / 2);
     // #19 Berserk Penalty
@@ -568,13 +542,8 @@ function getEffectiveDef() {
     return Math.max(0, base);
 }
 
-// #13 Speed accounting for shield and burden penalties
 function getEffectiveSpeed() {
-    let spd = player.speed;
-    if (player.equipment.offhand) spd -= (player.equipment.offhand.speedPenalty || 0);
-    if (player.equipment.ring?.effect === 'burden') spd -= (player.equipment.ring.speedPenalty || 0);
-    // #14 Dual Wield speed bonus
-    if (player.equipment.weapon?.dualWield) spd += (player.equipment.weapon.speedBonus || 0);
+    let spd = player.speed + equipmentBonus('speedBonus') - equipmentBonus('speedPenalty');
     // #19 Berserk Speed
     if (player.berserkTimer > 0) spd += 5;
     // Haste (potion/wand) — a temporary bonus, never written into player.speed
@@ -595,7 +564,7 @@ function combat(attacker, defender) {
 
     // Elemental checks
     if (attacker.element === 'fire' && defender.isPlayer) {
-        if (defender.equipment.ring && defender.equipment.ring.effect === 'resist_fire') {
+        if (resistsElement('fire')) {
             atkPower = Math.floor(atkPower / 2);
             logMessage(`Your ring resists the flames!`, 'magic');
         } else {
@@ -651,7 +620,29 @@ function combat(attacker, defender) {
         dmg = Math.floor(dmg * 1.5);
     }
 
+    // Elemental weapons (artifacts, orbs, Magic Component)
+    const weaponElement = attacker.isPlayer && !(player.equipment.weapon?.durability <= 0) && player.equipment.weapon?.element;
+    if (weaponElement && weaponElement !== defender.element) {
+        const extra = Math.max(2, Math.floor(dmg * 0.25));
+        dmg += extra;
+        spawnParticle(defender.x, defender.y, `+${extra} ${weaponElement.toUpperCase()}`, '#e67e22');
+    }
+
+    // #VIII Rogue Backstab — double damage on a monster that has not noticed the player
+    const isBackstab = attacker.isPlayer && player.backstab && (defender.sleeping || isPlayerHidden());
+    if (isBackstab) dmg *= 2;
+
+    if (defender.isPlayer) {
+        player.lastAttackedBy = attacker;
+        dmg = reduceIncomingDamage(dmg, attacker);
+        if (dmg <= 0) {
+            addNoise(attacker.x, attacker.y, NOISE_LEVELS.ATTACK);
+            return;
+        }
+    }
+
     defender.hp -= dmg;
+    if (attacker.isPlayer && defender.hp > 0) revealPlayer();
 
     // #36 Cursed Life Steal (Bloodied Shard)
     if (attacker.isPlayer && player.equipment.armor?.name === 'Bloodied Shard') {
@@ -692,7 +683,6 @@ function combat(attacker, defender) {
 
     // Phase III Special Monster Effects
     if (!attacker.isPlayer && defender.isPlayer) {
-        defender.lastAttackedBy = attacker;
         // #23 Vampire drains max HP
         if (attacker.drainMaxHp && Math.random() < 0.2) {
             defender.maxHp = Math.max(10, defender.maxHp - 1);
@@ -726,17 +716,15 @@ function combat(attacker, defender) {
         }
         // Phase XII: Confusion attack — Beholder, Mind Flayer (resist with Amulet of Clarity)
         if (attacker.confuser && Math.random() < 0.25) {
-            if (player.equipment.amulet?.effect === 'resist_confuse') {
+            if (!confusePlayer(8)) {
                 logMessage(`${attacker.name} tries to confuse you, but your amulet protects you!`, 'magic');
             } else {
-                player.confusedTimer = (player.confusedTimer || 0) + 8;
                 logMessage(`${attacker.name} scrambles your mind! You are confused!`, 'damage');
                 spawnParticle(defender.x, defender.y, 'CONFUSED!', '#9b59b6');
             }
         }
         // Phase XII: Fear aura — Demon Lord, Wraith, Balrog
-        if (attacker.fearAura && Math.random() < 0.2) {
-            player.paralyzedTimer = (player.paralyzedTimer || 0) + 3;
+        if (attacker.fearAura && Math.random() < 0.2 && paralyzePlayer(3)) {
             logMessage(`${attacker.name} terrifies you! You freeze in fear!`, 'damage');
             spawnParticle(defender.x, defender.y, 'FEAR!', '#8e44ad');
         }
@@ -756,10 +744,9 @@ function combat(attacker, defender) {
         }
         // Phase XII: Web/Paralyze — Giant Spider (resist with Ring of Paralysis Resist)
         if (attacker.webber && Math.random() < 0.3) {
-            if (player.equipment.ring?.effect === 'resist_para' || (player.equipment.ring2 && player.equipment.ring2.effect === 'resist_para')) {
+            if (hasEquipEffect('resist_para')) {
                 logMessage(`${attacker.name} shoots webs at you, but you resist!`, 'magic');
-            } else {
-                player.paralyzedTimer = (player.paralyzedTimer || 0) + 4;
+            } else if (paralyzePlayer(4)) {
                 logMessage(`${attacker.name} entangles you in webs!`, 'damage');
                 spawnParticle(defender.x, defender.y, 'WEBBED!', '#bdc3c7');
             }
@@ -776,9 +763,7 @@ function combat(attacker, defender) {
     }
 
     if (attacker.isPlayer) {
-        // #VIII Rogue Backstab â€” double dmg if monster was not adjacent last tick
-        if (player.backstab && !map[defender.x][defender.y].visible) {
-            dmg = dmg * 2;
+        if (isBackstab) {
             spawnParticle(defender.x, defender.y, 'BACKSTAB!', '#e67e22');
             logMessage(`Backstab! Double damage!`, 'magic');
         }
@@ -835,10 +820,18 @@ function combat(attacker, defender) {
     }
 
     // Poison Effect
-    if (attacker.element === 'poison' && Math.random() < 0.25) {
-        defender.poisonTimer = (defender.poisonTimer || 0) + 20;
-        if (defender.isPlayer) logMessage(`You are poisoned!`, 'damage');
-        else logMessage(`${defender.name} is poisoned!`, 'magic');
+    if ((weaponElement || attacker.element) === 'poison' && Math.random() < 0.25) {
+        if (!defender.isPlayer) {
+            if (defender.element !== 'poison' && afflictMonster(defender, 'poisonTimer', 20)) logMessage(`${defender.name} is poisoned!`, 'magic');
+        } else if (poisonPlayer(20)) logMessage(`You are poisoned!`, 'damage');
+    }
+
+    // Amulet of Thorns
+    if (defender.isPlayer && attacker.hp > 0 && hasEquipEffect('thorns')) {
+        const thorns = Math.max(1, Math.floor(dmg * 0.3));
+        attacker.hp -= thorns;
+        spawnParticle(attacker.x, attacker.y, `-${thorns} THORNS`, '#e74c3c');
+        if (attacker.hp <= 0) handleMonsterDeath(attacker);
     }
 
     if (defender.hp <= 0) {
@@ -877,7 +870,8 @@ function executeBreathAttack(attacker) {
             if (dmg < 5) dmg = 5; // Minimum breath damage
             
             // Resist checks
-            if (attacker.element === 'fire' && player.equipment.ring?.effect === 'resist_fire') dmg = Math.floor(dmg / 3);
+            if (resistsElement(attacker.element)) dmg = Math.floor(dmg / 3);
+            dmg = reduceIncomingDamage(dmg, attacker);
             
             player.hp -= dmg;
             logMessage(`You are scorched by ${attacker.element}! -${dmg} HP`, 'damage');
@@ -928,8 +922,8 @@ function executeMonsterRangedAttack(attacker) {
         let dmg = Math.max(1, atkPower - defPower + (Math.floor(Math.random() * 3) - 1));
         
         // Base resistance checks if magic
-        if (rType === 'magic' && attacker.element === 'fire' && player.equipment.ring?.effect === 'resist_fire') dmg = Math.max(1, Math.floor(dmg / 2));
-        if (rType === 'magic' && attacker.element === 'ice' && player.equipment.ring?.effect === 'resist_ice') dmg = Math.max(1, Math.floor(dmg / 2));
+        if (rType === 'magic' && resistsElement(attacker.element)) dmg = Math.max(1, Math.floor(dmg / 2));
+        dmg = reduceIncomingDamage(dmg, attacker);
         
         player.hp -= dmg;
         spawnParticle(player.x, player.y, `-${dmg}`, '#e74c3c');
@@ -946,6 +940,13 @@ function handleMonsterDeath(defender) {
     // Phase XI: Track kills by type for bestiary
     if (!player.killsByType) player.killsByType = {};
     player.killCount = (player.killCount || 0) + 1;
+
+    // #VIII Combat Surge — Warrior every 5 kills
+    if (player.class === 'Warrior' && player.killCount % 5 === 0) {
+        player.combatSurgeTimer = 20;
+        logMessage('COMBAT SURGE! (+2 Atk for 20 turns)', 'kill');
+        spawnParticle(player.x, player.y, 'SURGE!', '#f1c40f');
+    }
 
     // Phase XII: Monster death speech
     if (typeof monsterSpeak === 'function') monsterSpeak(defender, 'death');
@@ -1067,6 +1068,7 @@ function handleMonsterDeath(defender) {
     // XP logic (inline — addXp was lost during refactoring)
     let gainedXp = defender.baseXP || 5;
     if (currentFloor) gainedXp = Math.floor(gainedXp * (1 + currentFloor * 0.2));
+    if (hasEquipEffect('xp_boost')) gainedXp = Math.floor(gainedXp * 1.25);
     player.xp += gainedXp;
     logMessage(`Gained ${gainedXp} XP.`);
     spawnParticle(defender.x, defender.y, `+${gainedXp} XP`, '#2ecc71');
@@ -1200,6 +1202,7 @@ window.attemptIdentify = function(index) {
 };
 
 function useItem(index) {
+    if (blockedByParalysis()) return;
     const item = player.inventory[index];
     if (item.equip) {
         // Use item.type for equipment slot (fixes bows/rings/amulets)
@@ -1232,6 +1235,7 @@ function useItem(index) {
         if (player.equipment[slot]) unequipSlot(slot);
 
         player.equipment[slot] = item;
+        syncGearMaxHp();
         player.inventory.splice(index, 1); // Remove from backpack
         item.identified = true;
         if (item.effect === 'esp') player.hasESP = true;
@@ -1249,6 +1253,8 @@ function useItem(index) {
     }
 
     
+
+    if (useItemEffect(index)) return;
 
     // === BATCH 5: New Status/Strategy Items ===
 
@@ -1328,7 +1334,8 @@ function useItem(index) {
         for (let x = 0; x < MAP_WIDTH; x++) {
             for (let y = 0; y < MAP_HEIGHT; y++) {
                 if (map[x][y].type === 'trap' || map[x][y].type === 'trapdoor') {
-                    map[x][y].visible = true;
+                    map[x][y].explored = true; // stays on the map
+                    map[x][y].hidden = false;  // known traps are stepped over safely
                     found++;
                 }
             }
@@ -1344,12 +1351,7 @@ function useItem(index) {
     if (item.effect === 'magic_lamp') {
         const duration = item.value || 50;
         player.lightTimer = (player.lightTimer || 0) + duration;
-        for (let x = 0; x < MAP_WIDTH; x++) {
-            for (let y = 0; y < MAP_HEIGHT; y++) {
-                if (map[x][y].type !== 'wall') map[x][y].visible = true;
-            }
-        }
-        logMessage("You read " + getItemName(item) + ". The dungeon is illuminated!", 'magic');
+        logMessage("You read " + getItemName(item) + ". Bright light surrounds you!", 'magic');
         spawnParticle(player.x, player.y, 'LIGHT!', '#f1c40f');
         player.inventory.splice(index, 1);
         computeFOV();
@@ -1362,8 +1364,7 @@ function useItem(index) {
         let blinded = 0;
         for (let e of entities) {
             if (!e.isPlayer && e.hp > 0 && map[e.x] && map[e.x][e.y] && map[e.x][e.y].visible) {
-                e.blindTimer = (e.blindTimer || 0) + 15;
-                blinded++;
+                if (afflictMonster(e, 'blindTimer', 15)) blinded++;
             }
         }
         logMessage("You read " + getItemName(item) + "! " + blinded + " enemies are blinded.", 'magic');
@@ -1523,8 +1524,7 @@ function useItem(index) {
         let scared = 0;
         for (let e of entities) {
             if (!e.isPlayer && e.hp > 0 && map[e.x] && map[e.x][e.y] && map[e.x][e.y].visible) {
-                e.fearTimer = (e.fearTimer || 0) + 12;
-                scared++;
+                if (afflictMonster(e, 'fearTimer', 12)) scared++;
             }
         }
         logMessage("You read " + getItemName(item) + "! " + scared + " enemies flee in terror!", 'magic');
@@ -1603,9 +1603,8 @@ if (item.type === 'ammo') {
         spawnParticle(player.x, player.y, `+${healed} FULL`, '#2ecc71');
         logMessage(`You drink ${getItemName(item)}. You are fully restored!`, 'magic');
     } else if (item.effect === 'poison') {
-        player.poisonTimer = (player.poisonTimer || 0) + 10;
-        spawnParticle(player.x, player.y, "Poison!", '#2ecc71');
         logMessage(`You drink ${getItemName(item)}... It's poison!`, 'damage');
+        if (poisonPlayer(10)) spawnParticle(player.x, player.y, "Poison!", '#2ecc71');
     } else if (item.effect === 'recall') {
         logMessage(`You read the ${getItemName(item)}!`, 'magic');
         spawnParticle(player.x, player.y, "RECALL!", '#3498db');
@@ -1639,9 +1638,10 @@ if (item.type === 'ammo') {
         logMessage(`You drink ${getItemName(item)}... You feel sluggish.`, 'damage');
     } else if (item.effect === 'confuse_self') {
         // #51 Potion of Confusion
-        player.confusedTimer = (player.confusedTimer || 0) + 10;
-        spawnParticle(player.x, player.y, "CONFUSED!", '#9b59b6');
-        logMessage(`You drink ${getItemName(item)}... The world spins!`, 'damage');
+        if (confusePlayer(10)) {
+            spawnParticle(player.x, player.y, "CONFUSED!", '#9b59b6');
+            logMessage(`You drink ${getItemName(item)}... The world spins!`, 'damage');
+        } else logMessage(`You drink ${getItemName(item)}, but your amulet keeps your mind clear.`, 'magic');
     } else if (item.effect === 'blind_self') {
         // #52 Potion of Blindness
         player.blindTimer = (player.blindTimer || 0) + 8;
@@ -1649,9 +1649,10 @@ if (item.type === 'ammo') {
         logMessage(`You drink ${getItemName(item)}... You can't see!`, 'damage');
     } else if (item.effect === 'paralyze_self') {
         // #53 Potion of Paralysis
-        player.paralyzedTimer = (player.paralyzedTimer || 0) + 6;
-        spawnParticle(player.x, player.y, 'PARALYZED!', '#e0c080');
-        logMessage(`You drink ${getItemName(item)}... You can't move!`, 'damage');
+        if (paralyzePlayer(6)) {
+            spawnParticle(player.x, player.y, 'PARALYZED!', '#e0c080');
+            logMessage(`You drink ${getItemName(item)}... You can't move!`, 'damage');
+        } else logMessage(`You drink ${getItemName(item)}, but you resist it.`, 'magic');
     } else if (item.effect === 'regen_boost') {
         // #56 Potion of Regeneration — speeds up regen for 30 ticks
         player.regenBoost = (player.regenBoost || 0) + 30;
@@ -1702,13 +1703,15 @@ if (item.type === 'ammo') {
         }
     } else if (item.effect === 'confuse_monster') {
         // Scroll of Confusion â€” confuses nearest visible monster
-        const nearestVis = [...entities].filter(e => !e.isPlayer && e.hp > 0 && map[e.x][e.y].visible)
+        const nearestVis = visibleMonstersInSight()
             .sort((a,b) => (Math.abs(a.x-player.x)+Math.abs(a.y-player.y)) - (Math.abs(b.x-player.x)+Math.abs(b.y-player.y)))[0];
         if (nearestVis) {
-            nearestVis.confused = true;
-            nearestVis.confusedTimer = 12;
-            logMessage(`You read the ${getItemName(item)}! ${nearestVis.name} is confused!`, 'magic');
-            spawnParticle(nearestVis.x, nearestVis.y, 'CONFUSED!', '#9b59b6');
+            if (afflictMonster(nearestVis, 'confusedTimer', 12)) {
+                logMessage(`You read the ${getItemName(item)}! ${nearestVis.name} is confused!`, 'magic');
+                spawnParticle(nearestVis.x, nearestVis.y, 'CONFUSED!', '#9b59b6');
+            } else {
+                logMessage(`You read the ${getItemName(item)}, but ${nearestVis.name} resists!`, 'damage');
+            }
         } else {
             logMessage(`You read the ${getItemName(item)}... No target in sight.`, 'hint');
         }
